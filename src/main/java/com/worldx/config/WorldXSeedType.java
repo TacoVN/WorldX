@@ -10,7 +10,11 @@ public enum WorldXSeedType {
 	SHIPWRECK("shipwreck", 5, BuiltinStructureSets.SHIPWRECKS),
 	VILLAGE("village", 7, BuiltinStructureSets.VILLAGES),
 	RUINED_PORTAL("ruined_portal", 6, BuiltinStructureSets.RUINED_PORTALS),
-	DESERT_TEMPLE("desert_temple", 7, BuiltinStructureSets.DESERT_PYRAMIDS);
+	DESERT_TEMPLE("desert_temple", 7, BuiltinStructureSets.DESERT_PYRAMIDS),
+	PILLAGER_OUTPOST("pillager_outpost", 7, BuiltinStructureSets.PILLAGER_OUTPOSTS),
+	TRIAL_CHAMBER("trial_chamber", 6, BuiltinStructureSets.TRIAL_CHAMBERS),
+	ABANDONED_CAMP("abandoned_camp", 7, BuiltinStructureSets.ABANDONED_CAMP),
+	JUNGLE_TEMPLE("jungle_temple", 7, BuiltinStructureSets.JUNGLE_TEMPLES);
 
 	private final String id;
 	private final int searchRadiusChunks;

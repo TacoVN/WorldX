@@ -30,7 +30,7 @@ public final class WorldXConfig {
 
 	private static final EnumSet<WorldXSeedType> ENABLED_TYPES = EnumSet.noneOf(WorldXSeedType.class);
 	private static final LinkedHashSet<Long> TRACKED_WORLD_SEEDS = new LinkedHashSet<>();
-	private static final Set<Long> GUARANTEED_DESERT_PYRAMID_SEEDS = new HashSet<>();
+	private static final Set<String> GUARANTEED_STRUCTURE_LOOT_KEYS = new HashSet<>();
 	private static boolean matchAllSelected;
 
 	private WorldXConfig() {
@@ -39,7 +39,7 @@ public final class WorldXConfig {
 	public static synchronized void load() {
 		ENABLED_TYPES.clear();
 		TRACKED_WORLD_SEEDS.clear();
-		GUARANTEED_DESERT_PYRAMID_SEEDS.clear();
+		GUARANTEED_STRUCTURE_LOOT_KEYS.clear();
 		matchAllSelected = false;
 
 		if (!Files.exists(CONFIG_PATH)) {
@@ -120,10 +120,10 @@ public final class WorldXConfig {
 	}
 
 	public static synchronized void recordWorldXSeed(final long seed) {
-		// Re-insert so the most recently generated seed sits at the tail of the bounded LRU set.
 		TRACKED_WORLD_SEEDS.remove(seed);
 		TRACKED_WORLD_SEEDS.add(seed);
-		GUARANTEED_DESERT_PYRAMID_SEEDS.remove(seed);
+		String prefix = seed + ":";
+		GUARANTEED_STRUCTURE_LOOT_KEYS.removeIf(key -> key.startsWith(prefix));
 		trimTrackedSeeds();
 		save();
 	}
@@ -132,12 +132,12 @@ public final class WorldXConfig {
 		return TRACKED_WORLD_SEEDS.contains(seed);
 	}
 
-	public static synchronized boolean hasDesertPyramidIronGuarantee(final long seed) {
-		return GUARANTEED_DESERT_PYRAMID_SEEDS.contains(seed);
+	public static synchronized boolean hasStructureLootGuarantee(final long seed, final String sequencePath) {
+		return GUARANTEED_STRUCTURE_LOOT_KEYS.contains(seed + ":" + sequencePath);
 	}
 
-	public static synchronized void markDesertPyramidIronGuaranteed(final long seed) {
-		GUARANTEED_DESERT_PYRAMID_SEEDS.add(seed);
+	public static synchronized void markStructureLootGuaranteed(final long seed, final String sequencePath) {
+		GUARANTEED_STRUCTURE_LOOT_KEYS.add(seed + ":" + sequencePath);
 	}
 
 	public static synchronized Component getActiveSummary() {

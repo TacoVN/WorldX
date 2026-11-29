@@ -23,8 +23,13 @@ public final class WorldXIronGuarantee {
 	private static final Identifier SHIPWRECK_TREASURE_LOOT = Identifier.withDefaultNamespace("chests/shipwreck_treasure");
 	private static final Identifier RUINED_PORTAL_LOOT = Identifier.withDefaultNamespace("chests/ruined_portal");
 	private static final Identifier DESERT_PYRAMID_LOOT = Identifier.withDefaultNamespace("chests/desert_pyramid");
+	private static final Identifier JUNGLE_TEMPLE_LOOT = Identifier.withDefaultNamespace("chests/jungle_temple");
+	private static final Identifier ABANDONED_CAMP_COMMON_LOOT = Identifier.withDefaultNamespace("chests/abandoned_camp_common_chest");
+	private static final Identifier ABANDONED_CAMP_SECRET_LOOT = Identifier.withDefaultNamespace("chests/abandoned_camp_secret_chest");
+	private static final Identifier TRIAL_CHAMBER_INTERSECTION_LOOT = Identifier.withDefaultNamespace("chests/trial_chambers/intersection");
+	private static final Identifier TRIAL_CHAMBER_BARREL_LOOT = Identifier.withDefaultNamespace("chests/trial_chambers/intersection_barrel");
 
-	private static final int SPAWN_RADIUS_BLOCKS_SQ = 240 * 240;
+	private static final int SPAWN_RADIUS_BLOCKS_SQ = 260 * 260;
 	private static final int MAX_REROLL_ATTEMPTS = 64;
 	private static final long GOLDEN_RATIO_STEP = 0x9E3779B97F4A7C15L;
 	private static final ThreadLocal<Boolean> REROLLING = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -70,13 +75,15 @@ public final class WorldXIronGuarantee {
 			return;
 		}
 
-		if (sequence.equals(DESERT_PYRAMID_LOOT) && WorldXConfig.hasDesertPyramidIronGuarantee(worldSeed)) {
+		boolean singleChestPerSeed = isSingleGuaranteePerSeed(sequence);
+		String sequencePath = sequence.getPath();
+		if (singleChestPerSeed && WorldXConfig.hasStructureLootGuarantee(worldSeed, sequencePath)) {
 			return;
 		}
 
 		if (meetsVanillaIronCriteria(sequence, container)) {
-			if (sequence.equals(DESERT_PYRAMID_LOOT)) {
-				WorldXConfig.markDesertPyramidIronGuaranteed(worldSeed);
+			if (singleChestPerSeed) {
+				WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
 			}
 			return;
 		}
@@ -92,8 +99,8 @@ public final class WorldXIronGuarantee {
 				lootTable.fill(container, params, candidateSeed);
 
 				if (meetsVanillaIronCriteria(sequence, container)) {
-					if (sequence.equals(DESERT_PYRAMID_LOOT)) {
-						WorldXConfig.markDesertPyramidIronGuaranteed(worldSeed);
+					if (singleChestPerSeed) {
+						WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
 					}
 					return;
 				}
@@ -118,7 +125,21 @@ public final class WorldXIronGuarantee {
 		return sequence.equals(BURIED_TREASURE_LOOT)
 			|| sequence.equals(SHIPWRECK_TREASURE_LOOT)
 			|| sequence.equals(RUINED_PORTAL_LOOT)
-			|| sequence.equals(DESERT_PYRAMID_LOOT);
+			|| sequence.equals(DESERT_PYRAMID_LOOT)
+			|| sequence.equals(JUNGLE_TEMPLE_LOOT)
+			|| sequence.equals(ABANDONED_CAMP_COMMON_LOOT)
+			|| sequence.equals(ABANDONED_CAMP_SECRET_LOOT)
+			|| sequence.equals(TRIAL_CHAMBER_INTERSECTION_LOOT)
+			|| sequence.equals(TRIAL_CHAMBER_BARREL_LOOT);
+	}
+
+	private static boolean isSingleGuaranteePerSeed(final Identifier sequence) {
+		return sequence.equals(DESERT_PYRAMID_LOOT)
+			|| sequence.equals(JUNGLE_TEMPLE_LOOT)
+			|| sequence.equals(ABANDONED_CAMP_COMMON_LOOT)
+			|| sequence.equals(ABANDONED_CAMP_SECRET_LOOT)
+			|| sequence.equals(TRIAL_CHAMBER_INTERSECTION_LOOT)
+			|| sequence.equals(TRIAL_CHAMBER_BARREL_LOOT);
 	}
 
 	private static boolean meetsVanillaIronCriteria(final Identifier sequence, final Container container) {
@@ -126,18 +147,17 @@ public final class WorldXIronGuarantee {
 		if (sequence.equals(BURIED_TREASURE_LOOT) || sequence.equals(SHIPWRECK_TREASURE_LOOT)) {
 			return ironUnits >= 36; // >= 4 iron ingots
 		}
-		if (sequence.equals(RUINED_PORTAL_LOOT)) {
-			return ironUnits >= 27 || (ironUnits >= 18 && hasIgnitionItem(container));
+		if (sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) {
+			return hasBucket(container) || ironUnits >= 27; // Bucket or >= 3 iron ingots
 		}
-		if (sequence.equals(DESERT_PYRAMID_LOOT)) {
-			return ironUnits >= 27; // >= 3 iron ingots
-		}
-		return true;
+		return ironUnits >= 27; // >= 3 iron ingots for Ruined Portal, Desert Pyramid, Jungle Temple, Secret Camp, Trial Intersection
 	}
 
 	private static int scoreChest(final Identifier sequence, final Container container) {
 		int score = countIronNuggetUnits(container);
-		if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(container)) {
+		if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(container)) {
+			score += 27;
+		} else if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(container)) {
 			score += 9;
 		}
 		return score;
@@ -160,6 +180,16 @@ public final class WorldXIronGuarantee {
 			}
 		}
 		return units;
+	}
+
+	private static boolean hasBucket(final Container container) {
+		int size = container.getContainerSize();
+		for (int i = 0; i < size; i++) {
+			if (container.getItem(i).is(Items.BUCKET)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean hasIgnitionItem(final Container container) {

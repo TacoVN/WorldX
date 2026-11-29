@@ -7,19 +7,20 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 /**
  * 20x20 Grass Block button placed to the right of Singleplayer on TitleScreen.
+ * Uses a static GUI texture so TitleScreen initialization never touches unbound item components.
  * Automatically shifts right if another mod occupies that slot.
  */
 public final class WorldXIconButton extends Button {
 	private static final int BUTTON_SIZE = 20;
 	private static final int GAP = 4;
-	private static final ItemStack GRASS_BLOCK_ICON = new ItemStack(Items.GRASS_BLOCK);
+	private static final Identifier GRASS_BLOCK_ICON = Identifier.fromNamespaceAndPath("worldx", "textures/gui/grass_block.png");
 
 	private final TitleScreen screen;
 	private final Button singleplayerButton;
@@ -77,6 +78,6 @@ public final class WorldXIconButton extends Button {
 		this.refreshTooltip();
 		this.repositionBesideSingleplayer();
 		this.extractDefaultSprite(graphics);
-		graphics.item(GRASS_BLOCK_ICON, this.getX() + 2, this.getY() + 2);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, GRASS_BLOCK_ICON, this.getX() + 2, this.getY() + 2, 0.0F, 0.0F, 16, 16, 16, 16);
 	}
 }

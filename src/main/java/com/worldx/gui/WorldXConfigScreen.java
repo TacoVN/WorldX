@@ -7,19 +7,20 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Vanilla-styled MCSR preset selection screen opened from the TitleScreen Grass Block button.
+ * Simplified vanilla-styled MCSR preset selection screen (checkboxes + Done).
  */
 public final class WorldXConfigScreen extends Screen {
-	private static final int CONTENT_COLUMN_WIDTH = 280;
+	private static final int CHECKBOX_MAX_WIDTH = 175;
+	private static final int FULL_WIDTH = 364;
 	private static final Component TITLE = Component.translatable("worldx.screen.title");
 	private static final Component SUBTITLE = Component.translatable("worldx.screen.subtitle").withStyle(ChatFormatting.GRAY);
 	private static final Component MATCH_ALL_LABEL = Component.translatable("worldx.option.match_all");
@@ -42,12 +43,14 @@ public final class WorldXConfigScreen extends Screen {
 		header.addChild(new StringWidget(TITLE, this.font));
 		header.addChild(new StringWidget(SUBTITLE, this.font));
 
-		LinearLayout content = this.layout.addToContents(LinearLayout.vertical().spacing(6));
-		content.defaultCellSetting().alignHorizontallyLeft();
+		LinearLayout content = this.layout.addToContents(LinearLayout.vertical().spacing(8));
+		content.defaultCellSetting().alignHorizontallyCenter();
 
+		GridLayout grid = content.addChild(new GridLayout().columnSpacing(14).rowSpacing(6));
+		GridLayout.RowHelper rows = grid.createRowHelper(2);
 		for (WorldXSeedType type : WorldXSeedType.values()) {
 			Checkbox checkbox = Checkbox.builder(type.displayName(), this.font)
-				.maxWidth(CONTENT_COLUMN_WIDTH)
+				.maxWidth(CHECKBOX_MAX_WIDTH)
 				.selected(WorldXConfig.isEnabled(type))
 				.onValueChange((box, selected) -> {
 					WorldXConfig.setEnabled(type, selected);
@@ -56,11 +59,11 @@ public final class WorldXConfigScreen extends Screen {
 				})
 				.build();
 			checkbox.setTooltip(Tooltip.create(type.tooltipText()));
-			content.addChild(checkbox);
+			rows.addChild(checkbox);
 		}
 
 		this.matchAllCheckbox = Checkbox.builder(MATCH_ALL_LABEL, this.font)
-			.maxWidth(CONTENT_COLUMN_WIDTH)
+			.maxWidth(FULL_WIDTH)
 			.selected(WorldXConfig.isMatchAllSelected())
 			.onValueChange((box, selected) -> {
 				WorldXConfig.setMatchAllSelected(selected);
@@ -69,22 +72,15 @@ public final class WorldXConfigScreen extends Screen {
 			})
 			.build();
 		this.matchAllCheckbox.setTooltip(Tooltip.create(MATCH_ALL_DESC));
-		content.addChild(this.matchAllCheckbox, settings -> settings.paddingTop(6));
+		content.addChild(this.matchAllCheckbox, settings -> settings.paddingTop(4));
 
 		this.statusWidget = content.addChild(
 			new StringWidget(this.formatStatusComponent(), this.font),
-			settings -> settings.alignHorizontallyCenter().paddingTop(6)
+			settings -> settings.alignHorizontallyCenter().paddingTop(2)
 		);
 
-		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-		footer.addChild(
-			Button.builder(Component.translatable("selectWorld.create"), button -> {
-				WorldXConfig.save();
-				CreateWorldScreen.openFresh(this.minecraft, () -> this.minecraft.gui.setScreen(this));
-			}).width(150).build()
-		);
-		footer.addChild(
-			Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).width(150).build()
+		this.layout.addToFooter(
+			Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).width(200).build()
 		);
 
 		this.layout.visitWidgets(this::addRenderableWidget);
