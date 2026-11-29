@@ -1,0 +1,28 @@
+{
+	"schemaVersion": 1,
+	"id": "worldx",
+	"version": "${version}",
+	"name": "WorldX",
+	"description": "MCSR-style filtered Overworld seed finder for Vanilla Minecraft 26.3.",
+	"authors": [
+		"TacoVN"
+	],
+	"license": "All Rights Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.worldx.WorldXClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "worldx.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25"
+	}
+}

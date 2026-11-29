@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "com.worldx.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CreateWorldScreenMixin",
+		"LootTableMixin",
+		"TitleScreenMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
