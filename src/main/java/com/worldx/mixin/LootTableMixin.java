@@ -21,11 +21,14 @@ public abstract class LootTableMixin {
 
 	@Inject(
 		method = "fill(Lnet/minecraft/world/Container;Lnet/minecraft/world/level/storage/loot/LootParams;J)V",
-		at = @At("TAIL")
+		at = @At("HEAD"),
+		cancellable = true
 	)
 	private void worldx$ensureMinimumIron(
 		final Container container, final LootParams params, final long optionalRandomSeed, final CallbackInfo ci
 	) {
-		WorldXIronGuarantee.ensureMinimumIron((LootTable) (Object) this, this.randomSequence, container, params, optionalRandomSeed);
+		if (WorldXIronGuarantee.handleFillBeforeVanilla((LootTable) (Object) this, this.randomSequence, container, params, optionalRandomSeed)) {
+			ci.cancel();
+		}
 	}
 }

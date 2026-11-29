@@ -14,9 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.network.chat.MutableComponent;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -32,7 +30,7 @@ public final class WorldXConfig {
 	private static final EnumSet<WorldXSeedType> ENABLED_TYPES = EnumSet.noneOf(WorldXSeedType.class);
 	private static final LinkedHashMap<Long, String> TRACKED_WORLD_LABELS = new LinkedHashMap<>();
 	private static final Set<String> GUARANTEED_STRUCTURE_LOOT_KEYS = new HashSet<>();
-	private static boolean enabledGlobal = true;
+	private static boolean enabledGlobal = false;
 	private static volatile @Nullable LoadingInfo pendingLoadingInfo;
 
 	private WorldXConfig() {
@@ -42,7 +40,7 @@ public final class WorldXConfig {
 		ENABLED_TYPES.clear();
 		TRACKED_WORLD_LABELS.clear();
 		GUARANTEED_STRUCTURE_LOOT_KEYS.clear();
-		enabledGlobal = true;
+		enabledGlobal = false;
 
 		if (!Files.exists(CONFIG_PATH)) {
 			return;
@@ -54,7 +52,7 @@ public final class WorldXConfig {
 				return;
 			}
 
-			enabledGlobal = data.enabled == null || data.enabled;
+			enabledGlobal = Boolean.TRUE.equals(data.enabled);
 			if (data.enabledTypes != null) {
 				for (String id : data.enabledTypes) {
 					WorldXSeedType type = WorldXSeedType.byId(id);
@@ -165,15 +163,6 @@ public final class WorldXConfig {
 
 	public static void clearPendingLoadingInfo() {
 		pendingLoadingInfo = null;
-	}
-
-	public static synchronized MutableComponent getActiveSummary() {
-		if (!enabledGlobal || ENABLED_TYPES.isEmpty()) {
-			return WorldXLang.text("worldx.status.off");
-		}
-
-		String names = ENABLED_TYPES.stream().map(t -> t.displayName().getString()).collect(Collectors.joining(", "));
-		return net.minecraft.network.chat.Component.literal(names);
 	}
 
 	private static void trimTrackedSeeds() {

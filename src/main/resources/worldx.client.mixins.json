@@ -5,6 +5,9 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"CreateWorldScreenMixin",
+		"ExplorationMapFunctionMixin",
+		"GuiGraphicsExtractorMixin",
+		"ItemStackRenderStateAccessor",
 		"JigsawStructureMixin",
 		"LevelLoadingScreenMixin",
 		"LootTableMixin",

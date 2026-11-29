@@ -1,6 +1,7 @@
 package com.worldx.worldgen;
 
 import com.worldx.config.WorldXConfig;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -17,7 +18,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Ensures WorldX-generated seeds do not suffer unlucky zero-iron dud chests near spawn
  * (counting iron ingots, nuggets, blocks, buckets, or treasure maps) while preserving
- * pure Vanilla loot tables through deterministic re-rolling.
+ * pure Vanilla loot tables. Sampling happens purely in memory with map-search disabled
+ * so the real Container and ExplorationMapFunction only execute once on the final chosen seed.
  */
 public final class WorldXIronGuarantee {
 	private static final Identifier BURIED_TREASURE_LOOT = Identifier.withDefaultNamespace("chests/buried_treasure");
@@ -33,14 +35,19 @@ public final class WorldXIronGuarantee {
 	private static final Identifier TRIAL_CHAMBER_BARREL_LOOT = Identifier.withDefaultNamespace("chests/trial_chambers/intersection_barrel");
 
 	private static final int SPAWN_RADIUS_BLOCKS_SQ = 260 * 260;
-	private static final int MAX_REROLL_ATTEMPTS = 64;
+	private static final int MAX_REROLL_ATTEMPTS = 48;
 	private static final long GOLDEN_RATIO_STEP = 0x9E3779B97F4A7C15L;
 	private static final ThreadLocal<Boolean> REROLLING = ThreadLocal.withInitial(() -> Boolean.FALSE);
+	private static final ThreadLocal<Boolean> DRY_RUN_SAMPLING = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
 	private WorldXIronGuarantee() {
 	}
 
-	public static void ensureMinimumIron(
+	public static boolean isDryRunSampling() {
+		return DRY_RUN_SAMPLING.get();
+	}
+
+	public static boolean handleFillBeforeVanilla(
 		final LootTable lootTable,
 		final Optional<Identifier> randomSequence,
 		final Container container,
@@ -48,80 +55,90 @@ public final class WorldXIronGuarantee {
 		final long originalSeed
 	) {
 		if (REROLLING.get() || randomSequence.isEmpty()) {
-			return;
+			return false;
 		}
 
 		Identifier sequence = randomSequence.get();
 		if (!isTrackedLootTable(sequence)) {
-			return;
+			return false;
 		}
 
 		ServerLevel level = params.getLevel();
 		if (level.dimension() != Level.OVERWORLD) {
-			return;
+			return false;
 		}
 
 		long worldSeed = level.getSeed();
 		if (!WorldXConfig.isWorldXSeed(worldSeed)) {
-			return;
+			return false;
 		}
 
 		Vec3 origin = params.contextMap().get(LootContextParams.ORIGIN);
 		if (origin == null) {
-			return;
+			return false;
 		}
 
 		BlockPos spawnPos = level.getRespawnData().pos();
 		double dx = origin.x - spawnPos.getX();
 		double dz = origin.z - spawnPos.getZ();
 		if (dx * dx + dz * dz > SPAWN_RADIUS_BLOCKS_SQ) {
-			return;
+			return false;
 		}
 
 		boolean singleChestPerSeed = isSingleGuaranteePerSeed(sequence);
 		String sequencePath = sequence.getPath();
 		if (singleChestPerSeed && WorldXConfig.hasStructureLootGuarantee(worldSeed, sequencePath)) {
-			return;
+			return false;
 		}
 
-		if (meetsVanillaIronCriteria(sequence, container)) {
-			if (singleChestPerSeed) {
-				WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
+		long chosenSeed = originalSeed;
+		boolean matched = false;
+
+		DRY_RUN_SAMPLING.set(Boolean.TRUE);
+		try {
+			List<ItemStack> initialItems = lootTable.getRandomItems(params, originalSeed);
+			if (meetsVanillaIronCriteria(sequence, initialItems)) {
+				if (singleChestPerSeed) {
+					WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
+				}
+				return false;
 			}
-			return;
+
+			int bestScore = scoreChest(sequence, initialItems);
+			for (int attempt = 1; attempt <= MAX_REROLL_ATTEMPTS; attempt++) {
+				long candidateSeed = originalSeed + attempt * GOLDEN_RATIO_STEP;
+				List<ItemStack> candidateItems = lootTable.getRandomItems(params, candidateSeed);
+				if (meetsVanillaIronCriteria(sequence, candidateItems)) {
+					chosenSeed = candidateSeed;
+					matched = true;
+					break;
+				}
+
+				int score = scoreChest(sequence, candidateItems);
+				if (score > bestScore) {
+					bestScore = score;
+					chosenSeed = candidateSeed;
+				}
+			}
+		} finally {
+			DRY_RUN_SAMPLING.set(Boolean.FALSE);
+		}
+
+		if (matched && singleChestPerSeed) {
+			WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
+		}
+
+		if (chosenSeed == originalSeed) {
+			return false;
 		}
 
 		REROLLING.set(Boolean.TRUE);
 		try {
-			int bestScore = scoreChest(sequence, container);
-			long bestSeed = originalSeed;
-
-			for (int attempt = 1; attempt <= MAX_REROLL_ATTEMPTS; attempt++) {
-				long candidateSeed = originalSeed + attempt * GOLDEN_RATIO_STEP;
-				container.clearContent();
-				lootTable.fill(container, params, candidateSeed);
-
-				if (meetsVanillaIronCriteria(sequence, container)) {
-					if (singleChestPerSeed) {
-						WorldXConfig.markStructureLootGuaranteed(worldSeed, sequencePath);
-					}
-					return;
-				}
-
-				int score = scoreChest(sequence, container);
-				if (score > bestScore) {
-					bestScore = score;
-					bestSeed = candidateSeed;
-				}
-			}
-
-			if (bestSeed != originalSeed + MAX_REROLL_ATTEMPTS * GOLDEN_RATIO_STEP) {
-				container.clearContent();
-				lootTable.fill(container, params, bestSeed);
-			}
+			lootTable.fill(container, params, chosenSeed);
 		} finally {
 			REROLLING.set(Boolean.FALSE);
 		}
+		return true;
 	}
 
 	private static boolean isTrackedLootTable(final Identifier sequence) {
@@ -149,37 +166,35 @@ public final class WorldXIronGuarantee {
 			|| sequence.equals(TRIAL_CHAMBER_BARREL_LOOT);
 	}
 
-	private static boolean meetsVanillaIronCriteria(final Identifier sequence, final Container container) {
-		int ironUnits = countIronNuggetUnits(container); // 27 units = 3 iron ingots (including iron nuggets)
+	private static boolean meetsVanillaIronCriteria(final Identifier sequence, final List<ItemStack> items) {
+		int ironUnits = countIronNuggetUnits(items); // 27 units = 3 iron ingots (including iron nuggets)
 		if (sequence.equals(BURIED_TREASURE_LOOT) || sequence.equals(SHIPWRECK_TREASURE_LOOT)) {
 			return ironUnits >= 36; // >= 4 iron ingots
 		}
 		if (sequence.equals(UNDERWATER_RUIN_SMALL_LOOT) || sequence.equals(UNDERWATER_RUIN_BIG_LOOT)) {
-			return hasTreasureMap(container) || ironUnits >= 27;
+			return hasTreasureMap(items) || ironUnits >= 27;
 		}
 		if (sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) {
-			return hasBucket(container) || ironUnits >= 27;
+			return hasBucket(items) || ironUnits >= 27;
 		}
 		return ironUnits >= 27;
 	}
 
-	private static int scoreChest(final Identifier sequence, final Container container) {
-		int score = countIronNuggetUnits(container);
-		if ((sequence.equals(UNDERWATER_RUIN_SMALL_LOOT) || sequence.equals(UNDERWATER_RUIN_BIG_LOOT)) && hasTreasureMap(container)) {
+	private static int scoreChest(final Identifier sequence, final List<ItemStack> items) {
+		int score = countIronNuggetUnits(items);
+		if ((sequence.equals(UNDERWATER_RUIN_SMALL_LOOT) || sequence.equals(UNDERWATER_RUIN_BIG_LOOT)) && hasTreasureMap(items)) {
 			score += 36;
-		} else if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(container)) {
+		} else if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(items)) {
 			score += 27;
-		} else if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(container)) {
+		} else if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(items)) {
 			score += 9;
 		}
 		return score;
 	}
 
-	private static int countIronNuggetUnits(final Container container) {
+	private static int countIronNuggetUnits(final List<ItemStack> items) {
 		int units = 0;
-		int size = container.getContainerSize();
-		for (int i = 0; i < size; i++) {
-			ItemStack stack = container.getItem(i);
+		for (ItemStack stack : items) {
 			if (stack.isEmpty()) {
 				continue;
 			}
@@ -194,10 +209,8 @@ public final class WorldXIronGuarantee {
 		return units;
 	}
 
-	private static boolean hasTreasureMap(final Container container) {
-		int size = container.getContainerSize();
-		for (int i = 0; i < size; i++) {
-			ItemStack stack = container.getItem(i);
+	private static boolean hasTreasureMap(final List<ItemStack> items) {
+		for (ItemStack stack : items) {
 			if (stack.is(Items.BURIED_TREASURE_MAP) || stack.is(Items.FILLED_MAP)) {
 				return true;
 			}
@@ -205,20 +218,17 @@ public final class WorldXIronGuarantee {
 		return false;
 	}
 
-	private static boolean hasBucket(final Container container) {
-		int size = container.getContainerSize();
-		for (int i = 0; i < size; i++) {
-			if (container.getItem(i).is(Items.BUCKET)) {
+	private static boolean hasBucket(final List<ItemStack> items) {
+		for (ItemStack stack : items) {
+			if (stack.is(Items.BUCKET)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private static boolean hasIgnitionItem(final Container container) {
-		int size = container.getContainerSize();
-		for (int i = 0; i < size; i++) {
-			ItemStack stack = container.getItem(i);
+	private static boolean hasIgnitionItem(final List<ItemStack> items) {
+		for (ItemStack stack : items) {
 			if (stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)) {
 				return true;
 			}

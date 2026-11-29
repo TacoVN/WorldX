@@ -26,18 +26,6 @@ public abstract class LevelLoadingScreenMixin extends Screen {
 		super(title);
 	}
 
-	@Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
-	private void worldx$showWorldPreviewBackground(
-		final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a, final CallbackInfo ci
-	) {
-		if (this.reason == LevelLoadingScreen.Reason.OTHER
-			&& this.minecraft.level != null
-			&& worldx$resolveLoadingInfo() != null) {
-			graphics.fill(0, 0, this.width, this.height, 0x33000000);
-			ci.cancel();
-		}
-	}
-
 	@Redirect(
 		method = "extractRenderState",
 		at = @At(

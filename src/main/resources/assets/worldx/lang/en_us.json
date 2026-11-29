@@ -1,5 +1,5 @@
 {
-	"worldx.screen.title": "WorldX",
+	"worldx.screen.title": "WorldX Settings",
 	"worldx.option.enable": "Enable",
 	"worldx.seed_type.buried_treasure": "Buried Treasure",
 	"worldx.seed_type.shipwreck": "Shipwreck",
@@ -10,11 +10,5 @@
 	"worldx.seed_type.pillager_outpost": "Pillager Outpost",
 	"worldx.seed_type.trial_chamber": "Trial Chamber",
 	"worldx.seed_type.abandoned_camp": "Abandoned Camp",
-	"worldx.seed_type.jungle_temple": "Jungle Temple",
-	"worldx.status.off": "Off",
-	"worldx.search.title": "WorldX — Finding Seed...",
-	"worldx.search.target": "Target: %s",
-	"worldx.search.progress": "Tested %s seeds (%ss)",
-	"worldx.search.failed.title": "WorldX Seed Search Stopped",
-	"worldx.search.failed.desc": "No matching seed was found within the search limit."
+	"worldx.seed_type.jungle_temple": "Jungle Temple"
 }

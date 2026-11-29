@@ -1,5 +1,5 @@
 {
-	"worldx.screen.title": "WorldX",
+	"worldx.screen.title": "WorldX Settings",
 	"worldx.option.enable": "Kích hoạt",
 	"worldx.seed_type.buried_treasure": "Buried Treasure",
 	"worldx.seed_type.shipwreck": "Shipwreck",
@@ -10,11 +10,5 @@
 	"worldx.seed_type.pillager_outpost": "Pillager Outpost",
 	"worldx.seed_type.trial_chamber": "Trial Chamber",
 	"worldx.seed_type.abandoned_camp": "Abandoned Camp",
-	"worldx.seed_type.jungle_temple": "Jungle Temple",
-	"worldx.status.off": "Đang tắt",
-	"worldx.search.title": "WorldX — Đang tìm Seed...",
-	"worldx.search.target": "Mục tiêu: %s",
-	"worldx.search.progress": "Đã kiểm tra %s seed (%ss)",
-	"worldx.search.failed.title": "WorldX không tìm thấy seed phù hợp",
-	"worldx.search.failed.desc": "Đã vượt giới hạn tìm kiếm. Hãy thử lại hoặc chọn thêm cấu trúc."
+	"worldx.seed_type.jungle_temple": "Jungle Temple"
 }

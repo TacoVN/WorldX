@@ -23,6 +23,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -74,9 +75,7 @@ public final class WorldXSeedFinder {
 	public static Optional<SearchResult> findSeed(
 		final RegistryAccess registries,
 		final NoiseBasedChunkGenerator chunkGenerator,
-		final List<WorldXSeedType> selectedTypes,
-		final AtomicBoolean cancelled,
-		final AtomicLong testedCounter
+		final List<WorldXSeedType> selectedTypes
 	) {
 		if (selectedTypes.isEmpty()) {
 			return Optional.empty();
@@ -111,8 +110,14 @@ public final class WorldXSeedFinder {
 			&& netherComplexSet.placement() instanceof RandomSpreadStructurePlacement spread)
 			? spread
 			: null;
+		LevelStem netherStem = registries.lookupOrThrow(Registries.LEVEL_STEM).getValue(LevelStem.NETHER);
+		NoiseBasedChunkGenerator netherGenerator = (netherStem != null && netherStem.generator() instanceof NoiseBasedChunkGenerator ng)
+			? ng
+			: null;
+		Structure bastionStructure = netherComplexSet != null ? findStructureByKey(netherComplexSet, BuiltinStructures.BASTION_REMNANT) : null;
 
 		int workerCount = Math.max(1, Math.min(Runtime.getRuntime().availableProcessors() - 1, 6));
+		AtomicLong testedCounter = new AtomicLong();
 		AtomicBoolean done = new AtomicBoolean(false);
 		AtomicReference<Long> foundSeed = new AtomicReference<>();
 
@@ -120,7 +125,7 @@ public final class WorldXSeedFinder {
 		for (int i = 0; i < workerCount; i++) {
 			Thread worker = new Thread(() -> {
 				ThreadLocalRandom rng = ThreadLocalRandom.current();
-				while (!done.get() && !cancelled.get()) {
+				while (!done.get()) {
 					long attempt = testedCounter.incrementAndGet();
 					if (attempt > MAX_ATTEMPTS_SINGLE) {
 						break;
@@ -135,7 +140,10 @@ public final class WorldXSeedFinder {
 						candidateSeed,
 						targetType,
 						structureSets,
+						netherComplexSet,
 						netherSpread,
+						netherGenerator,
+						bastionStructure,
 						noiseRegistry,
 						generatorSettings,
 						chunkGenerator,
@@ -159,7 +167,7 @@ public final class WorldXSeedFinder {
 				worker.join();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				cancelled.set(true);
+				done.set(true);
 				break;
 			}
 		}
@@ -172,7 +180,10 @@ public final class WorldXSeedFinder {
 		final long seed,
 		final WorldXSeedType targetType,
 		final Map<WorldXSeedType, StructureSet> structureSets,
+		final @Nullable StructureSet netherComplexSet,
 		final @Nullable RandomSpreadStructurePlacement netherSpread,
+		final @Nullable NoiseBasedChunkGenerator netherGenerator,
+		final @Nullable Structure bastionStructure,
 		final HolderGetter<NormalNoise> noiseRegistry,
 		final NoiseGeneratorSettings generatorSettings,
 		final NoiseBasedChunkGenerator chunkGenerator,
@@ -189,16 +200,27 @@ public final class WorldXSeedFinder {
 			}
 		}
 
-		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, Nether complex check, and structure RNG.
+		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, Bastion-first RNG pre-filter, and Overworld structure check.
 		RandomState randomState = RandomState.create(noiseRegistry, seed, generatorSettings);
 		ChunkPos spawnChunk = chunkGenerator.getOrigin(randomState);
 
-		if (netherSpread != null && !hasPlacementNear(seed, netherSpread, spawnChunk.x() >> 3, spawnChunk.z() >> 3, NETHER_COMPLEX_RADIUS_CHUNKS)) {
-			return false;
+		List<ChunkPos> bastionCandidates = null;
+		if (netherComplexSet != null && netherSpread != null) {
+			bastionCandidates = findBastionRolledChunksNear(
+				seed,
+				netherComplexSet,
+				netherSpread,
+				spawnChunk.x() >> 3,
+				spawnChunk.z() >> 3,
+				NETHER_COMPLEX_RADIUS_CHUNKS
+			);
+			if (bastionCandidates.isEmpty()) {
+				return false;
+			}
 		}
 
 		BiomeResolver biomeResolver = biomeSource.createCachingResolver(randomState);
-		return hasValidStructureNear(
+		if (!hasValidStructureNear(
 			seed,
 			spawnChunk,
 			targetType,
@@ -209,7 +231,102 @@ public final class WorldXSeedFinder {
 			biomeResolver,
 			heightAccessor,
 			true
-		);
+		)) {
+			return false;
+		}
+
+		// Stage 3: verify at least one Bastion candidate near Nether entry is in a valid Bastion biome (not Basalt Deltas).
+		if (bastionCandidates != null && netherGenerator != null && bastionStructure != null) {
+			return hasValidBastionBiome(seed, bastionCandidates, bastionStructure, netherGenerator, noiseRegistry);
+		}
+
+		return true;
+	}
+
+	private static List<ChunkPos> findBastionRolledChunksNear(
+		final long seed,
+		final StructureSet netherComplexSet,
+		final RandomSpreadStructurePlacement placement,
+		final int centerX,
+		final int centerZ,
+		final int radiusChunks
+	) {
+		int minCx = centerX - radiusChunks;
+		int maxCx = centerX + radiusChunks;
+		int minCz = centerZ - radiusChunks;
+		int maxCz = centerZ + radiusChunks;
+		int spacing = placement.spacing();
+		int minGridX = Math.floorDiv(minCx, spacing);
+		int maxGridX = Math.floorDiv(maxCx, spacing);
+		int minGridZ = Math.floorDiv(minCz, spacing);
+		int maxGridZ = Math.floorDiv(maxCz, spacing);
+
+		List<StructureSet.StructureSelectionEntry> entries = netherComplexSet.structures();
+		int totalWeight = 0;
+		for (StructureSet.StructureSelectionEntry entry : entries) {
+			totalWeight += entry.weight();
+		}
+
+		List<ChunkPos> candidates = new ArrayList<>();
+		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+		for (int gx = minGridX; gx <= maxGridX; gx++) {
+			for (int gz = minGridZ; gz <= maxGridZ; gz++) {
+				ChunkPos candidate = placement.getPotentialStructureChunk(seed, gx * spacing, gz * spacing);
+				int cx = candidate.x();
+				int cz = candidate.z();
+				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz
+					|| !placement.applyAdditionalChunkRestrictions(cx, cz, seed)) {
+					continue;
+				}
+
+				// Match ChunkGenerator.createStructures first weighted roll: require BASTION_REMNANT first (MCSR route).
+				random.setLargeFeatureSeed(seed, cx, cz);
+				int choice = random.nextInt(totalWeight);
+				for (StructureSet.StructureSelectionEntry entry : entries) {
+					choice -= entry.weight();
+					if (choice < 0) {
+						if (entry.structure().unwrapKey().filter(BuiltinStructures.BASTION_REMNANT::equals).isPresent()) {
+							candidates.add(candidate);
+						}
+						break;
+					}
+				}
+			}
+		}
+
+		return candidates;
+	}
+
+	private static boolean hasValidBastionBiome(
+		final long seed,
+		final List<ChunkPos> candidates,
+		final Structure bastionStructure,
+		final NoiseBasedChunkGenerator netherGenerator,
+		final HolderGetter<NormalNoise> noiseRegistry
+	) {
+		RandomState netherRandomState = RandomState.create(noiseRegistry, seed, netherGenerator.generatorSettings().value());
+		BiomeResolver netherBiomeResolver = netherGenerator.getBiomeSource().createCachingResolver(netherRandomState);
+		int sampleY = QuartPos.fromBlock(33);
+		for (ChunkPos chunk : candidates) {
+			Holder<Biome> biome = netherBiomeResolver.getNoiseBiome(
+				QuartPos.fromBlock((chunk.x() << 4) + 8),
+				sampleY,
+				QuartPos.fromBlock((chunk.z() << 4) + 8)
+			);
+			if (bastionStructure.biomes().contains(biome)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static @Nullable Structure findStructureByKey(final StructureSet set, final ResourceKey<Structure> targetKey) {
+		for (StructureSet.StructureSelectionEntry entry : set.structures()) {
+			if (entry.structure().unwrapKey().filter(targetKey::equals).isPresent()) {
+				return entry.structure().value();
+			}
+		}
+		return null;
 	}
 
 	private static boolean hasPlacementNear(

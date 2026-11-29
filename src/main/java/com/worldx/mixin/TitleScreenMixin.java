@@ -1,8 +1,8 @@
 package com.worldx.mixin;
 
 import com.worldx.config.WorldXConfig;
-import com.worldx.gui.WorldXConfigScreen;
 import com.worldx.gui.WorldXIconButton;
+import com.worldx.gui.WorldXSettingsScreen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -41,7 +41,7 @@ public abstract class TitleScreenMixin extends Screen {
 
 		TitleScreen self = (TitleScreen) (Object) this;
 		this.addRenderableWidget(
-			new WorldXIconButton(self, singleplayerButton, button -> this.minecraft.gui.setScreen(new WorldXConfigScreen(self)))
+			new WorldXIconButton(self, singleplayerButton, button -> this.minecraft.gui.setScreen(new WorldXSettingsScreen(self, this.minecraft.options)))
 		);
 	}
 }
