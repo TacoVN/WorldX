@@ -26,6 +26,18 @@ public abstract class LevelLoadingScreenMixin extends Screen {
 		super(title);
 	}
 
+	@Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
+	private void worldx$showWorldPreviewBackground(
+		final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a, final CallbackInfo ci
+	) {
+		if (this.reason == LevelLoadingScreen.Reason.OTHER
+			&& this.minecraft.level != null
+			&& worldx$resolveLoadingInfo() != null) {
+			graphics.fill(0, 0, this.width, this.height, 0x33000000);
+			ci.cancel();
+		}
+	}
+
 	@Redirect(
 		method = "extractRenderState",
 		at = @At(
@@ -43,8 +55,8 @@ public abstract class LevelLoadingScreenMixin extends Screen {
 	) {
 		WorldXConfig.LoadingInfo info = this.reason == LevelLoadingScreen.Reason.OTHER ? worldx$resolveLoadingInfo() : null;
 		if (info != null) {
-			graphics.centeredText(font, Component.literal(info.filterLabel()), x, 18, -1);
-			graphics.centeredText(font, Component.literal("Seed: " + info.seed()), x, y, color);
+			graphics.centeredText(font, Component.literal(info.filterLabel()), x, 20, -1);
+			graphics.centeredText(font, Component.literal(Long.toString(info.seed())), x, y, color);
 			return;
 		}
 

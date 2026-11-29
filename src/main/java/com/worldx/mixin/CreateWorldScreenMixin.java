@@ -62,9 +62,14 @@ public abstract class CreateWorldScreenMixin extends Screen {
 				finalLayers.compositeAccess(),
 				generator,
 				WorldXConfig.getEnabledTypes(),
-				WorldXConfig.isMatchAllSelected(),
 				result -> {
 					String filterLabel = result.formatLabel();
+					String defaultName = Component.translatable("selectWorld.newWorld").getString();
+					String currentName = this.uiState.getName().trim();
+					if (currentName.isEmpty() || currentName.equals(defaultName) || currentName.equalsIgnoreCase("New World")) {
+						this.uiState.setName(filterLabel + ": " + result.seed());
+					}
+
 					WorldXConfig.recordWorldXSeed(result.seed(), filterLabel);
 					WorldXConfig.setPendingLoadingInfo(result.seed(), filterLabel);
 					this.uiState.setSeed(Long.toString(result.seed()));

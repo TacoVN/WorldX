@@ -10,7 +10,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.QuartPos;
@@ -30,23 +29,26 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Multi-threaded Minecraft 26.3 seed finder matching exact Vanilla NoiseSpawnFinder,
- * StructurePlacement RNG, ExclusionZone, BiomeResolver, and MCSR structure quality rules.
+ * StructurePlacement RNG, ExclusionZone, Jigsaw footprint biomes, Nether complex proximity,
+ * and MCSR structure quality rules.
  */
 public final class WorldXSeedFinder {
-	private static final int MAX_ATTEMPTS_SINGLE = 150_000;
-	private static final int MAX_ATTEMPTS_COMBINED = 250_000;
+	private static final int MAX_ATTEMPTS_SINGLE = 200_000;
 	private static final int TREASURE_MAP_SEARCH_RADIUS_CHUNKS = 12;
 	private static final int OUTPOST_VILLAGE_EXCLUSION_CHUNKS = 10;
-	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 9;
+	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 10;
+	private static final int NETHER_COMPLEX_RADIUS_CHUNKS = 10;
 	private static final int TRIAL_CHAMBER_SAMPLE_Y = -30;
 
 	private static final List<WorldXSeedType> RUINED_PORTAL_COMPANION_TYPES = List.of(
@@ -63,11 +65,9 @@ public final class WorldXSeedFinder {
 	private WorldXSeedFinder() {
 	}
 
-	public record SearchResult(long seed, List<WorldXSeedType> matchedTypes) {
+	public record SearchResult(long seed, WorldXSeedType matchedType) {
 		public String formatLabel() {
-			return this.matchedTypes.stream()
-				.map(t -> t.displayName().getString())
-				.collect(Collectors.joining(" + "));
+			return this.matchedType.displayName().getString();
 		}
 	}
 
@@ -75,7 +75,6 @@ public final class WorldXSeedFinder {
 		final RegistryAccess registries,
 		final NoiseBasedChunkGenerator chunkGenerator,
 		final List<WorldXSeedType> selectedTypes,
-		final boolean matchAll,
 		final AtomicBoolean cancelled,
 		final AtomicLong testedCounter
 	) {
@@ -83,13 +82,8 @@ public final class WorldXSeedFinder {
 			return Optional.empty();
 		}
 
-		List<WorldXSeedType> requiredTypes;
-		if (!matchAll || selectedTypes.size() == 1) {
-			WorldXSeedType picked = selectedTypes.get(ThreadLocalRandom.current().nextInt(selectedTypes.size()));
-			requiredTypes = List.of(picked);
-		} else {
-			requiredTypes = List.copyOf(selectedTypes);
-		}
+		// Pick one target type uniformly at random (100% / N equal split).
+		WorldXSeedType targetType = selectedTypes.get(ThreadLocalRandom.current().nextInt(selectedTypes.size()));
 
 		HolderGetter<NormalNoise> noiseRegistry = registries.lookupOrThrow(Registries.NOISE);
 		Registry<StructureSet> structureSetRegistry = registries.lookupOrThrow(Registries.STRUCTURE_SET);
@@ -104,7 +98,7 @@ public final class WorldXSeedFinder {
 		for (WorldXSeedType type : WorldXSeedType.values()) {
 			StructureSet set = structureSetRegistry.getValue(type.structureSetKey());
 			if (set == null) {
-				if (requiredTypes.contains(type)) {
+				if (type == targetType) {
 					return Optional.empty();
 				}
 				continue;
@@ -112,7 +106,12 @@ public final class WorldXSeedFinder {
 			structureSets.put(type, set);
 		}
 
-		int maxAttempts = requiredTypes.size() > 1 ? MAX_ATTEMPTS_COMBINED : MAX_ATTEMPTS_SINGLE;
+		StructureSet netherComplexSet = structureSetRegistry.getValue(BuiltinStructureSets.NETHER_COMPLEXES);
+		RandomSpreadStructurePlacement netherSpread = (netherComplexSet != null
+			&& netherComplexSet.placement() instanceof RandomSpreadStructurePlacement spread)
+			? spread
+			: null;
+
 		int workerCount = Math.max(1, Math.min(Runtime.getRuntime().availableProcessors() - 1, 6));
 		AtomicBoolean done = new AtomicBoolean(false);
 		AtomicReference<Long> foundSeed = new AtomicReference<>();
@@ -123,7 +122,7 @@ public final class WorldXSeedFinder {
 				ThreadLocalRandom rng = ThreadLocalRandom.current();
 				while (!done.get() && !cancelled.get()) {
 					long attempt = testedCounter.incrementAndGet();
-					if (attempt > maxAttempts) {
+					if (attempt > MAX_ATTEMPTS_SINGLE) {
 						break;
 					}
 
@@ -132,10 +131,11 @@ public final class WorldXSeedFinder {
 						continue;
 					}
 
-					if (matchesAllRequirements(
+					if (matchesRequirement(
 						candidateSeed,
-						requiredTypes,
+						targetType,
 						structureSets,
+						netherSpread,
 						noiseRegistry,
 						generatorSettings,
 						chunkGenerator,
@@ -165,13 +165,14 @@ public final class WorldXSeedFinder {
 		}
 
 		Long result = foundSeed.get();
-		return result != null ? Optional.of(new SearchResult(result, requiredTypes)) : Optional.empty();
+		return result != null ? Optional.of(new SearchResult(result, targetType)) : Optional.empty();
 	}
 
-	private static boolean matchesAllRequirements(
+	private static boolean matchesRequirement(
 		final long seed,
-		final List<WorldXSeedType> requiredTypes,
+		final WorldXSeedType targetType,
 		final Map<WorldXSeedType, StructureSet> structureSets,
+		final @Nullable RandomSpreadStructurePlacement netherSpread,
 		final HolderGetter<NormalNoise> noiseRegistry,
 		final NoiseGeneratorSettings generatorSettings,
 		final NoiseBasedChunkGenerator chunkGenerator,
@@ -179,40 +180,36 @@ public final class WorldXSeedFinder {
 		final LevelHeightAccessor heightAccessor
 	) {
 		// Stage 1: pure-integer placement pre-filter around origin before allocating RandomState.
-		for (WorldXSeedType type : requiredTypes) {
-			if (type != WorldXSeedType.BURIED_TREASURE) {
-				StructurePlacement placement = structureSets.get(type).placement();
-				if (placement instanceof RandomSpreadStructurePlacement spread) {
-					if (!hasPlacementNear(seed, spread, 0, 0, type.searchRadiusChunks() + 24)) {
-						return false;
-					}
+		if (targetType != WorldXSeedType.BURIED_TREASURE) {
+			StructurePlacement placement = structureSets.get(targetType).placement();
+			if (placement instanceof RandomSpreadStructurePlacement spread) {
+				if (!hasPlacementNear(seed, spread, 0, 0, targetType.searchRadiusChunks() + 24)) {
+					return false;
 				}
 			}
 		}
 
-		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, BiomeResolver, and structure RNG.
+		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, Nether complex check, and structure RNG.
 		RandomState randomState = RandomState.create(noiseRegistry, seed, generatorSettings);
 		ChunkPos spawnChunk = chunkGenerator.getOrigin(randomState);
-		BiomeResolver biomeResolver = biomeSource.createCachingResolver(randomState);
 
-		for (WorldXSeedType type : requiredTypes) {
-			if (!hasValidStructureNear(
-				seed,
-				spawnChunk,
-				type,
-				type.searchRadiusChunks(),
-				structureSets,
-				chunkGenerator,
-				randomState,
-				biomeResolver,
-				heightAccessor,
-				true
-			)) {
-				return false;
-			}
+		if (netherSpread != null && !hasPlacementNear(seed, netherSpread, spawnChunk.x() >> 3, spawnChunk.z() >> 3, NETHER_COMPLEX_RADIUS_CHUNKS)) {
+			return false;
 		}
 
-		return true;
+		BiomeResolver biomeResolver = biomeSource.createCachingResolver(randomState);
+		return hasValidStructureNear(
+			seed,
+			spawnChunk,
+			targetType,
+			targetType.searchRadiusChunks(),
+			structureSets,
+			chunkGenerator,
+			randomState,
+			biomeResolver,
+			heightAccessor,
+			true
+		);
 	}
 
 	private static boolean hasPlacementNear(
@@ -346,6 +343,10 @@ public final class WorldXSeedFinder {
 			return false;
 		}
 
+		if (type == WorldXSeedType.PILLAGER_OUTPOST && !matchesOutpostFootprint(selected, cx, cz, chunkGenerator, randomState, biomeResolver, heightAccessor)) {
+			return false;
+		}
+
 		ResourceKey<Structure> key = findStructureKey(structureSet, selected);
 		return switch (type) {
 			case BURIED_TREASURE, DESERT_TEMPLE, VILLAGE, PILLAGER_OUTPOST, TRIAL_CHAMBER, ABANDONED_CAMP, JUNGLE_TEMPLE -> true;
@@ -362,6 +363,30 @@ public final class WorldXSeedFinder {
 					seed, spawnChunk, new ChunkPos(cx, cz), structureSets, chunkGenerator, randomState, biomeResolver, heightAccessor
 				));
 		};
+	}
+
+	private static boolean matchesOutpostFootprint(
+		final Structure structure,
+		final int cx,
+		final int cz,
+		final NoiseBasedChunkGenerator chunkGenerator,
+		final RandomState randomState,
+		final BiomeResolver biomeResolver,
+		final LevelHeightAccessor heightAccessor
+	) {
+		int baseX = cx << 4;
+		int baseZ = cz << 4;
+		int[][] offsets = {{0, 0}, {16, 0}, {-16, 0}, {0, 16}, {0, -16}};
+		for (int[] offset : offsets) {
+			int x = baseX + offset[0];
+			int z = baseZ + offset[1];
+			int y = chunkGenerator.getFirstOccupiedHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, heightAccessor, randomState);
+			Holder<Biome> biome = biomeResolver.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z));
+			if (!structure.biomes().contains(biome)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static boolean hasCompanionIronStructure(
@@ -504,10 +529,12 @@ public final class WorldXSeedFinder {
 		int templateCount = isBeached ? 11 : 20;
 		int templateIdx = random.nextInt(templateCount);
 
-		boolean isFrontHalf = isBeached
+		// Allow upsidedown_fronthalf* (ocean indices 2, 12) because they include map_chest.
+		// Reject rightsideup_fronthalf* and sideways_fronthalf* which lack both treasure_chest and map_chest.
+		boolean lacksMapAndTreasure = isBeached
 			? (templateIdx == 2 || templateIdx == 5 || templateIdx == 9)
-			: (templateIdx == 2 || templateIdx == 5 || templateIdx == 8 || templateIdx == 12 || templateIdx == 15 || templateIdx == 18);
-		if (isFrontHalf) {
+			: (templateIdx == 5 || templateIdx == 8 || templateIdx == 15 || templateIdx == 18);
+		if (lacksMapAndTreasure) {
 			return false;
 		}
 

@@ -24,7 +24,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 /**
  * Ensures WorldX-tracked seeds generate Iron Golem cages in Pillager Outposts
- * and chest-bearing campsites in Abandoned Camps using deterministic vanilla Jigsaw rerolls.
+ * and chest-bearing campsites in Abandoned Camps using deterministic vanilla Jigsaw rerolls,
+ * while always verifying context.isValidBiome(stub) so structures are never discarded.
  */
 public final class WorldXJigsawGuarantee {
 	private static final int MAX_REROLL_ATTEMPTS = 32;
@@ -46,6 +47,10 @@ public final class WorldXJigsawGuarantee {
 
 		TargetKind targetKind = classifyStructure(structure.getStartPool());
 		if (targetKind == TargetKind.NONE) {
+			return originalStub;
+		}
+
+		if (!context.isValidBiome(originalStub.get())) {
 			return originalStub;
 		}
 
@@ -77,7 +82,7 @@ public final class WorldXJigsawGuarantee {
 				);
 
 				Optional<Structure.GenerationStub> candidate = structure.findGenerationPoint(shiftedContext);
-				if (candidate.isEmpty()) {
+				if (candidate.isEmpty() || !context.isValidBiome(candidate.get())) {
 					continue;
 				}
 

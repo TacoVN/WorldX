@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -32,7 +32,7 @@ public final class WorldXConfig {
 	private static final EnumSet<WorldXSeedType> ENABLED_TYPES = EnumSet.noneOf(WorldXSeedType.class);
 	private static final LinkedHashMap<Long, String> TRACKED_WORLD_LABELS = new LinkedHashMap<>();
 	private static final Set<String> GUARANTEED_STRUCTURE_LOOT_KEYS = new HashSet<>();
-	private static boolean matchAllSelected;
+	private static boolean enabledGlobal = true;
 	private static volatile @Nullable LoadingInfo pendingLoadingInfo;
 
 	private WorldXConfig() {
@@ -42,7 +42,7 @@ public final class WorldXConfig {
 		ENABLED_TYPES.clear();
 		TRACKED_WORLD_LABELS.clear();
 		GUARANTEED_STRUCTURE_LOOT_KEYS.clear();
-		matchAllSelected = false;
+		enabledGlobal = true;
 
 		if (!Files.exists(CONFIG_PATH)) {
 			return;
@@ -54,20 +54,12 @@ public final class WorldXConfig {
 				return;
 			}
 
-			matchAllSelected = data.matchAllSelected;
+			enabledGlobal = data.enabled == null || data.enabled;
 			if (data.enabledTypes != null) {
 				for (String id : data.enabledTypes) {
 					WorldXSeedType type = WorldXSeedType.byId(id);
 					if (type != null) {
 						ENABLED_TYPES.add(type);
-					}
-				}
-			}
-
-			if (data.trackedWorldSeeds != null) {
-				for (Long seed : data.trackedWorldSeeds) {
-					if (seed != null) {
-						TRACKED_WORLD_LABELS.put(seed, "WorldX");
 					}
 				}
 			}
@@ -93,7 +85,7 @@ public final class WorldXConfig {
 
 	public static synchronized void save() {
 		Data data = new Data();
-		data.matchAllSelected = matchAllSelected;
+		data.enabled = enabledGlobal;
 		data.enabledTypes = ENABLED_TYPES.stream().map(WorldXSeedType::id).toList();
 		data.trackedWorldLabels = new LinkedHashMap<>();
 		for (Map.Entry<Long, String> entry : TRACKED_WORLD_LABELS.entrySet()) {
@@ -108,6 +100,14 @@ public final class WorldXConfig {
 		} catch (IOException e) {
 			LOGGER.warn("Failed to save WorldX config to {}", CONFIG_PATH, e);
 		}
+	}
+
+	public static synchronized boolean isEnabledGlobal() {
+		return enabledGlobal;
+	}
+
+	public static synchronized void setEnabledGlobal(final boolean enabled) {
+		enabledGlobal = enabled;
 	}
 
 	public static synchronized boolean isEnabled(final WorldXSeedType type) {
@@ -127,15 +127,7 @@ public final class WorldXConfig {
 	}
 
 	public static synchronized boolean hasActiveFilter() {
-		return !ENABLED_TYPES.isEmpty();
-	}
-
-	public static synchronized boolean isMatchAllSelected() {
-		return matchAllSelected;
-	}
-
-	public static synchronized void setMatchAllSelected(final boolean matchAll) {
-		matchAllSelected = matchAll;
+		return enabledGlobal && !ENABLED_TYPES.isEmpty();
 	}
 
 	public static synchronized void recordWorldXSeed(final long seed, final String filterLabel) {
@@ -175,14 +167,13 @@ public final class WorldXConfig {
 		pendingLoadingInfo = null;
 	}
 
-	public static synchronized Component getActiveSummary() {
-		if (ENABLED_TYPES.isEmpty()) {
+	public static synchronized MutableComponent getActiveSummary() {
+		if (!enabledGlobal || ENABLED_TYPES.isEmpty()) {
 			return WorldXLang.text("worldx.status.off");
 		}
 
-		String separator = (matchAllSelected && ENABLED_TYPES.size() > 1) ? " + " : ", ";
-		String names = ENABLED_TYPES.stream().map(t -> t.displayName().getString()).collect(Collectors.joining(separator));
-		return Component.literal(names);
+		String names = ENABLED_TYPES.stream().map(t -> t.displayName().getString()).collect(Collectors.joining(", "));
+		return net.minecraft.network.chat.Component.literal(names);
 	}
 
 	private static void trimTrackedSeeds() {
@@ -196,9 +187,8 @@ public final class WorldXConfig {
 	}
 
 	private static final class Data {
+		Boolean enabled;
 		List<String> enabledTypes;
-		boolean matchAllSelected;
-		List<Long> trackedWorldSeeds;
 		Map<String, String> trackedWorldLabels;
 	}
 }

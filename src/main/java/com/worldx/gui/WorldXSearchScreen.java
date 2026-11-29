@@ -34,7 +34,6 @@ public final class WorldXSearchScreen extends Screen {
 	private final RegistryAccess registries;
 	private final NoiseBasedChunkGenerator chunkGenerator;
 	private final List<WorldXSeedType> targetTypes;
-	private final boolean matchAll;
 	private final Consumer<WorldXSeedFinder.SearchResult> onSeedFound;
 
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 36, 36);
@@ -51,7 +50,6 @@ public final class WorldXSearchScreen extends Screen {
 		final RegistryAccess registries,
 		final NoiseBasedChunkGenerator chunkGenerator,
 		final List<WorldXSeedType> targetTypes,
-		final boolean matchAll,
 		final Consumer<WorldXSeedFinder.SearchResult> onSeedFound
 	) {
 		super(TITLE);
@@ -59,7 +57,6 @@ public final class WorldXSearchScreen extends Screen {
 		this.registries = registries;
 		this.chunkGenerator = chunkGenerator;
 		this.targetTypes = targetTypes;
-		this.matchAll = matchAll;
 		this.onSeedFound = onSeedFound;
 	}
 
@@ -88,7 +85,6 @@ public final class WorldXSearchScreen extends Screen {
 					this.registries,
 					this.chunkGenerator,
 					this.targetTypes,
-					this.matchAll,
 					this.cancelled,
 					this.testedCounter
 				),

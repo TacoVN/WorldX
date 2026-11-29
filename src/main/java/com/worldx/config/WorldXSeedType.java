@@ -1,12 +1,12 @@
 package com.worldx.config;
 
-import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 
 public enum WorldXSeedType {
-	BURIED_TREASURE("buried_treasure", 3, BuiltinStructureSets.BURIED_TREASURES),
+	BURIED_TREASURE("buried_treasure", 4, BuiltinStructureSets.BURIED_TREASURES),
 	SHIPWRECK("shipwreck", 4, BuiltinStructureSets.SHIPWRECKS),
 	OCEAN_RUINS("ocean_ruins", 5, BuiltinStructureSets.OCEAN_RUINS),
 	VILLAGE("village", 6, BuiltinStructureSets.VILLAGES),
@@ -39,12 +39,8 @@ public enum WorldXSeedType {
 		return this.structureSetKey;
 	}
 
-	public Component displayName() {
+	public MutableComponent displayName() {
 		return WorldXLang.text("worldx.seed_type." + this.id);
-	}
-
-	public Component tooltipText() {
-		return WorldXLang.text("worldx.seed_type." + this.id + ".desc");
 	}
 
 	public static WorldXSeedType byId(final String id) {
