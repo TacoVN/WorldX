@@ -2,7 +2,6 @@ package com.worldx.mixin;
 
 import com.worldx.config.WorldXConfig;
 import com.worldx.gui.WorldXSearchScreen;
-import java.util.OptionalLong;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
@@ -64,9 +63,11 @@ public abstract class CreateWorldScreenMixin extends Screen {
 				generator,
 				WorldXConfig.getEnabledTypes(),
 				WorldXConfig.isMatchAllSelected(),
-				seed -> {
-					WorldXConfig.recordWorldXSeed(seed);
-					this.uiState.setSettings(this.uiState.getSettings().withOptions(options -> options.withSeed(OptionalLong.of(seed))));
+				result -> {
+					String filterLabel = result.formatLabel();
+					WorldXConfig.recordWorldXSeed(result.seed(), filterLabel);
+					WorldXConfig.setPendingLoadingInfo(result.seed(), filterLabel);
+					this.uiState.setSeed(Long.toString(result.seed()));
 					this.worldx$bypassIntercept = true;
 					try {
 						this.onCreate();

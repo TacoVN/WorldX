@@ -6,6 +6,7 @@
 	"client": [
 		"CreateWorldScreenMixin",
 		"JigsawStructureMixin",
+		"LevelLoadingScreenMixin",
 		"LootTableMixin",
 		"TitleScreenMixin"
 	],

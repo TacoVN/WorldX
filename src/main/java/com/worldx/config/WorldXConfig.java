@@ -8,15 +8,16 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
@@ -29,16 +30,17 @@ public final class WorldXConfig {
 	private static final int MAX_TRACKED_SEEDS = 64;
 
 	private static final EnumSet<WorldXSeedType> ENABLED_TYPES = EnumSet.noneOf(WorldXSeedType.class);
-	private static final LinkedHashSet<Long> TRACKED_WORLD_SEEDS = new LinkedHashSet<>();
+	private static final LinkedHashMap<Long, String> TRACKED_WORLD_LABELS = new LinkedHashMap<>();
 	private static final Set<String> GUARANTEED_STRUCTURE_LOOT_KEYS = new HashSet<>();
 	private static boolean matchAllSelected;
+	private static volatile @Nullable LoadingInfo pendingLoadingInfo;
 
 	private WorldXConfig() {
 	}
 
 	public static synchronized void load() {
 		ENABLED_TYPES.clear();
-		TRACKED_WORLD_SEEDS.clear();
+		TRACKED_WORLD_LABELS.clear();
 		GUARANTEED_STRUCTURE_LOOT_KEYS.clear();
 		matchAllSelected = false;
 
@@ -65,11 +67,25 @@ public final class WorldXConfig {
 			if (data.trackedWorldSeeds != null) {
 				for (Long seed : data.trackedWorldSeeds) {
 					if (seed != null) {
-						TRACKED_WORLD_SEEDS.add(seed);
+						TRACKED_WORLD_LABELS.put(seed, "WorldX");
 					}
 				}
-				trimTrackedSeeds();
 			}
+
+			if (data.trackedWorldLabels != null) {
+				for (Map.Entry<String, String> entry : data.trackedWorldLabels.entrySet()) {
+					try {
+						long seed = Long.parseLong(entry.getKey());
+						String label = entry.getValue();
+						if (label != null && !label.isBlank()) {
+							TRACKED_WORLD_LABELS.put(seed, label);
+						}
+					} catch (NumberFormatException ignored) {
+					}
+				}
+			}
+
+			trimTrackedSeeds();
 		} catch (Exception e) {
 			LOGGER.warn("Failed to read WorldX config from {}", CONFIG_PATH, e);
 		}
@@ -79,7 +95,10 @@ public final class WorldXConfig {
 		Data data = new Data();
 		data.matchAllSelected = matchAllSelected;
 		data.enabledTypes = ENABLED_TYPES.stream().map(WorldXSeedType::id).toList();
-		data.trackedWorldSeeds = new ArrayList<>(TRACKED_WORLD_SEEDS);
+		data.trackedWorldLabels = new LinkedHashMap<>();
+		for (Map.Entry<Long, String> entry : TRACKED_WORLD_LABELS.entrySet()) {
+			data.trackedWorldLabels.put(Long.toString(entry.getKey()), entry.getValue());
+		}
 
 		try {
 			Files.createDirectories(CONFIG_PATH.getParent());
@@ -119,9 +138,9 @@ public final class WorldXConfig {
 		matchAllSelected = matchAll;
 	}
 
-	public static synchronized void recordWorldXSeed(final long seed) {
-		TRACKED_WORLD_SEEDS.remove(seed);
-		TRACKED_WORLD_SEEDS.add(seed);
+	public static synchronized void recordWorldXSeed(final long seed, final String filterLabel) {
+		TRACKED_WORLD_LABELS.remove(seed);
+		TRACKED_WORLD_LABELS.put(seed, filterLabel);
 		String prefix = seed + ":";
 		GUARANTEED_STRUCTURE_LOOT_KEYS.removeIf(key -> key.startsWith(prefix));
 		trimTrackedSeeds();
@@ -129,7 +148,11 @@ public final class WorldXConfig {
 	}
 
 	public static synchronized boolean isWorldXSeed(final long seed) {
-		return TRACKED_WORLD_SEEDS.contains(seed);
+		return TRACKED_WORLD_LABELS.containsKey(seed);
+	}
+
+	public static synchronized @Nullable String getFilterLabel(final long seed) {
+		return TRACKED_WORLD_LABELS.get(seed);
 	}
 
 	public static synchronized boolean hasStructureLootGuarantee(final long seed, final String sequencePath) {
@@ -140,26 +163,42 @@ public final class WorldXConfig {
 		GUARANTEED_STRUCTURE_LOOT_KEYS.add(seed + ":" + sequencePath);
 	}
 
+	public static void setPendingLoadingInfo(final long seed, final String filterLabel) {
+		pendingLoadingInfo = new LoadingInfo(seed, filterLabel);
+	}
+
+	public static @Nullable LoadingInfo getPendingLoadingInfo() {
+		return pendingLoadingInfo;
+	}
+
+	public static void clearPendingLoadingInfo() {
+		pendingLoadingInfo = null;
+	}
+
 	public static synchronized Component getActiveSummary() {
 		if (ENABLED_TYPES.isEmpty()) {
-			return Component.translatable("worldx.status.off");
+			return WorldXLang.text("worldx.status.off");
 		}
 
-		String names = ENABLED_TYPES.stream().map(t -> t.displayName().getString()).collect(Collectors.joining(", "));
-		String key = matchAllSelected && ENABLED_TYPES.size() > 1 ? "worldx.status.combined" : "worldx.status.random_pool";
-		return Component.translatable(key, names);
+		String separator = (matchAllSelected && ENABLED_TYPES.size() > 1) ? " + " : ", ";
+		String names = ENABLED_TYPES.stream().map(t -> t.displayName().getString()).collect(Collectors.joining(separator));
+		return Component.literal(names);
 	}
 
 	private static void trimTrackedSeeds() {
-		while (TRACKED_WORLD_SEEDS.size() > MAX_TRACKED_SEEDS) {
-			Long oldest = TRACKED_WORLD_SEEDS.iterator().next();
-			TRACKED_WORLD_SEEDS.remove(oldest);
+		while (TRACKED_WORLD_LABELS.size() > MAX_TRACKED_SEEDS) {
+			Long oldest = TRACKED_WORLD_LABELS.keySet().iterator().next();
+			TRACKED_WORLD_LABELS.remove(oldest);
 		}
+	}
+
+	public record LoadingInfo(long seed, String filterLabel) {
 	}
 
 	private static final class Data {
 		List<String> enabledTypes;
 		boolean matchAllSelected;
 		List<Long> trackedWorldSeeds;
+		Map<String, String> trackedWorldLabels;
 	}
 }

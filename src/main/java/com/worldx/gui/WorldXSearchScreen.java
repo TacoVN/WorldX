@@ -1,14 +1,15 @@
 package com.worldx.gui;
 
 import com.worldx.config.WorldXConfig;
+import com.worldx.config.WorldXLang;
 import com.worldx.config.WorldXSeedType;
 import com.worldx.worldgen.WorldXSeedFinder;
 import java.util.List;
-import java.util.OptionalLong;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.LongConsumer;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
@@ -27,21 +28,21 @@ import org.jspecify.annotations.Nullable;
  * Asynchronous seed-search progress screen shown when Create New World uses an active WorldX preset.
  */
 public final class WorldXSearchScreen extends Screen {
-	private static final Component TITLE = Component.translatable("worldx.search.title");
+	private static final Component TITLE = WorldXLang.text("worldx.search.title");
 
 	private final Screen parent;
 	private final RegistryAccess registries;
 	private final NoiseBasedChunkGenerator chunkGenerator;
 	private final List<WorldXSeedType> targetTypes;
 	private final boolean matchAll;
-	private final LongConsumer onSeedFound;
+	private final Consumer<WorldXSeedFinder.SearchResult> onSeedFound;
 
-	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 48, 36);
+	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 36, 36);
 	private final AtomicBoolean cancelled = new AtomicBoolean(false);
 	private final AtomicLong testedCounter = new AtomicLong(0L);
 	private final long startMillis = Util.getMillis();
 
-	private @Nullable CompletableFuture<OptionalLong> searchFuture;
+	private @Nullable CompletableFuture<Optional<WorldXSeedFinder.SearchResult>> searchFuture;
 	private @Nullable StringWidget progressWidget;
 	private boolean handledResult;
 
@@ -51,7 +52,7 @@ public final class WorldXSearchScreen extends Screen {
 		final NoiseBasedChunkGenerator chunkGenerator,
 		final List<WorldXSeedType> targetTypes,
 		final boolean matchAll,
-		final LongConsumer onSeedFound
+		final Consumer<WorldXSeedFinder.SearchResult> onSeedFound
 	) {
 		super(TITLE);
 		this.parent = parent;
@@ -64,17 +65,19 @@ public final class WorldXSearchScreen extends Screen {
 
 	@Override
 	protected void init() {
-		LinearLayout header = this.layout.addToHeader(LinearLayout.vertical().spacing(4));
-		header.defaultCellSetting().alignHorizontallyCenter();
-		header.addChild(new StringWidget(TITLE, this.font));
+		this.layout.addToHeader(new StringWidget(TITLE, this.font));
 
 		LinearLayout content = this.layout.addToContents(LinearLayout.vertical().spacing(8));
 		content.defaultCellSetting().alignHorizontallyCenter();
-		content.addChild(new StringWidget(Component.translatable("worldx.search.target", WorldXConfig.getActiveSummary()).withStyle(ChatFormatting.YELLOW), this.font));
+		content.addChild(
+			new StringWidget(
+				WorldXLang.text("worldx.search.target", WorldXConfig.getActiveSummary().getString()).withStyle(ChatFormatting.YELLOW),
+				this.font
+			)
+		);
 		this.progressWidget = content.addChild(new StringWidget(this.formatProgressText(), this.font));
 
-		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-		footer.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).width(150).build());
+		this.layout.addToFooter(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).width(150).build());
 
 		this.layout.visitWidgets(this::addRenderableWidget);
 		this.repositionElements();
@@ -110,11 +113,10 @@ public final class WorldXSearchScreen extends Screen {
 		}
 
 		this.handledResult = true;
-		OptionalLong result = this.searchFuture.join();
+		Optional<WorldXSeedFinder.SearchResult> result = this.searchFuture.join();
 		if (result.isPresent() && !this.cancelled.get()) {
-			long seed = result.getAsLong();
 			this.minecraft.gui.setScreen(this.parent);
-			this.onSeedFound.accept(seed);
+			this.onSeedFound.accept(result.get());
 			return;
 		}
 
@@ -122,8 +124,8 @@ public final class WorldXSearchScreen extends Screen {
 			SystemToast.add(
 				this.minecraft.gui.toastManager(),
 				SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
-				Component.translatable("worldx.search.failed.title"),
-				Component.translatable("worldx.search.failed.desc")
+				WorldXLang.text("worldx.search.failed.title"),
+				WorldXLang.text("worldx.search.failed.desc")
 			);
 		}
 		this.minecraft.gui.setScreen(this.parent);
@@ -131,7 +133,7 @@ public final class WorldXSearchScreen extends Screen {
 
 	private Component formatProgressText() {
 		long elapsedSeconds = Math.max(0L, (Util.getMillis() - this.startMillis) / 1000L);
-		return Component.translatable("worldx.search.progress", this.testedCounter.get(), elapsedSeconds).withStyle(ChatFormatting.GRAY);
+		return WorldXLang.text("worldx.search.progress", this.testedCounter.get(), elapsedSeconds).withStyle(ChatFormatting.GRAY);
 	}
 
 	@Override

@@ -1,6 +1,7 @@
 package com.worldx.gui;
 
 import com.worldx.config.WorldXConfig;
+import com.worldx.config.WorldXLang;
 import com.worldx.config.WorldXSeedType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
@@ -16,18 +17,17 @@ import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Simplified vanilla-styled MCSR preset selection screen (checkboxes + Done).
+ * Simplified vanilla-styled preset selection screen (10 checkboxes + Done).
  */
 public final class WorldXConfigScreen extends Screen {
 	private static final int CHECKBOX_MAX_WIDTH = 175;
 	private static final int FULL_WIDTH = 364;
-	private static final Component TITLE = Component.translatable("worldx.screen.title");
-	private static final Component SUBTITLE = Component.translatable("worldx.screen.subtitle").withStyle(ChatFormatting.GRAY);
-	private static final Component MATCH_ALL_LABEL = Component.translatable("worldx.option.match_all");
-	private static final Component MATCH_ALL_DESC = Component.translatable("worldx.option.match_all.desc");
+	private static final Component TITLE = WorldXLang.text("worldx.screen.title");
+	private static final Component MATCH_ALL_LABEL = WorldXLang.text("worldx.option.match_all");
+	private static final Component MATCH_ALL_DESC = WorldXLang.text("worldx.option.match_all.desc");
 
 	private final Screen parent;
-	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 48, 36);
+	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 33, 36);
 	private @Nullable Checkbox matchAllCheckbox;
 	private @Nullable StringWidget statusWidget;
 
@@ -38,10 +38,7 @@ public final class WorldXConfigScreen extends Screen {
 
 	@Override
 	protected void init() {
-		LinearLayout header = this.layout.addToHeader(LinearLayout.vertical().spacing(4));
-		header.defaultCellSetting().alignHorizontallyCenter();
-		header.addChild(new StringWidget(TITLE, this.font));
-		header.addChild(new StringWidget(SUBTITLE, this.font));
+		this.layout.addToHeader(new StringWidget(TITLE, this.font));
 
 		LinearLayout content = this.layout.addToContents(LinearLayout.vertical().spacing(8));
 		content.defaultCellSetting().alignHorizontallyCenter();

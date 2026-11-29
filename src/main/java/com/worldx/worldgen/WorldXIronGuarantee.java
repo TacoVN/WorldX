@@ -16,11 +16,14 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Ensures WorldX-generated seeds do not suffer unlucky zero-iron dud chests near spawn
- * while preserving pure Vanilla loot tables through deterministic re-rolling.
+ * (counting iron ingots, nuggets, blocks, buckets, or treasure maps) while preserving
+ * pure Vanilla loot tables through deterministic re-rolling.
  */
 public final class WorldXIronGuarantee {
 	private static final Identifier BURIED_TREASURE_LOOT = Identifier.withDefaultNamespace("chests/buried_treasure");
 	private static final Identifier SHIPWRECK_TREASURE_LOOT = Identifier.withDefaultNamespace("chests/shipwreck_treasure");
+	private static final Identifier UNDERWATER_RUIN_SMALL_LOOT = Identifier.withDefaultNamespace("chests/underwater_ruin_small");
+	private static final Identifier UNDERWATER_RUIN_BIG_LOOT = Identifier.withDefaultNamespace("chests/underwater_ruin_big");
 	private static final Identifier RUINED_PORTAL_LOOT = Identifier.withDefaultNamespace("chests/ruined_portal");
 	private static final Identifier DESERT_PYRAMID_LOOT = Identifier.withDefaultNamespace("chests/desert_pyramid");
 	private static final Identifier JUNGLE_TEMPLE_LOOT = Identifier.withDefaultNamespace("chests/jungle_temple");
@@ -124,6 +127,8 @@ public final class WorldXIronGuarantee {
 	private static boolean isTrackedLootTable(final Identifier sequence) {
 		return sequence.equals(BURIED_TREASURE_LOOT)
 			|| sequence.equals(SHIPWRECK_TREASURE_LOOT)
+			|| sequence.equals(UNDERWATER_RUIN_SMALL_LOOT)
+			|| sequence.equals(UNDERWATER_RUIN_BIG_LOOT)
 			|| sequence.equals(RUINED_PORTAL_LOOT)
 			|| sequence.equals(DESERT_PYRAMID_LOOT)
 			|| sequence.equals(JUNGLE_TEMPLE_LOOT)
@@ -134,7 +139,9 @@ public final class WorldXIronGuarantee {
 	}
 
 	private static boolean isSingleGuaranteePerSeed(final Identifier sequence) {
-		return sequence.equals(DESERT_PYRAMID_LOOT)
+		return sequence.equals(UNDERWATER_RUIN_SMALL_LOOT)
+			|| sequence.equals(UNDERWATER_RUIN_BIG_LOOT)
+			|| sequence.equals(DESERT_PYRAMID_LOOT)
 			|| sequence.equals(JUNGLE_TEMPLE_LOOT)
 			|| sequence.equals(ABANDONED_CAMP_COMMON_LOOT)
 			|| sequence.equals(ABANDONED_CAMP_SECRET_LOOT)
@@ -143,19 +150,24 @@ public final class WorldXIronGuarantee {
 	}
 
 	private static boolean meetsVanillaIronCriteria(final Identifier sequence, final Container container) {
-		int ironUnits = countIronNuggetUnits(container);
+		int ironUnits = countIronNuggetUnits(container); // 27 units = 3 iron ingots (including iron nuggets)
 		if (sequence.equals(BURIED_TREASURE_LOOT) || sequence.equals(SHIPWRECK_TREASURE_LOOT)) {
 			return ironUnits >= 36; // >= 4 iron ingots
 		}
-		if (sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) {
-			return hasBucket(container) || ironUnits >= 27; // Bucket or >= 3 iron ingots
+		if (sequence.equals(UNDERWATER_RUIN_SMALL_LOOT) || sequence.equals(UNDERWATER_RUIN_BIG_LOOT)) {
+			return hasTreasureMap(container) || ironUnits >= 27;
 		}
-		return ironUnits >= 27; // >= 3 iron ingots for Ruined Portal, Desert Pyramid, Jungle Temple, Secret Camp, Trial Intersection
+		if (sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) {
+			return hasBucket(container) || ironUnits >= 27;
+		}
+		return ironUnits >= 27;
 	}
 
 	private static int scoreChest(final Identifier sequence, final Container container) {
 		int score = countIronNuggetUnits(container);
-		if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(container)) {
+		if ((sequence.equals(UNDERWATER_RUIN_SMALL_LOOT) || sequence.equals(UNDERWATER_RUIN_BIG_LOOT)) && hasTreasureMap(container)) {
+			score += 36;
+		} else if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(container)) {
 			score += 27;
 		} else if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(container)) {
 			score += 9;
@@ -180,6 +192,17 @@ public final class WorldXIronGuarantee {
 			}
 		}
 		return units;
+	}
+
+	private static boolean hasTreasureMap(final Container container) {
+		int size = container.getContainerSize();
+		for (int i = 0; i < size; i++) {
+			ItemStack stack = container.getItem(i);
+			if (stack.is(Items.BURIED_TREASURE_MAP) || stack.is(Items.FILLED_MAP)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean hasBucket(final Container container) {

@@ -5,11 +5,12 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalLong;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.QuartPos;
@@ -41,16 +42,17 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
  * StructurePlacement RNG, ExclusionZone, BiomeResolver, and MCSR structure quality rules.
  */
 public final class WorldXSeedFinder {
-	private static final int MAX_ATTEMPTS_SINGLE = 120_000;
+	private static final int MAX_ATTEMPTS_SINGLE = 150_000;
 	private static final int MAX_ATTEMPTS_COMBINED = 250_000;
-	private static final int SHIPWRECK_TREASURE_SEARCH_RADIUS_CHUNKS = 12;
+	private static final int TREASURE_MAP_SEARCH_RADIUS_CHUNKS = 12;
 	private static final int OUTPOST_VILLAGE_EXCLUSION_CHUNKS = 10;
-	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 10;
+	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 9;
 	private static final int TRIAL_CHAMBER_SAMPLE_Y = -30;
 
 	private static final List<WorldXSeedType> RUINED_PORTAL_COMPANION_TYPES = List.of(
 		WorldXSeedType.VILLAGE,
 		WorldXSeedType.SHIPWRECK,
+		WorldXSeedType.OCEAN_RUINS,
 		WorldXSeedType.BURIED_TREASURE,
 		WorldXSeedType.DESERT_TEMPLE,
 		WorldXSeedType.JUNGLE_TEMPLE,
@@ -61,7 +63,15 @@ public final class WorldXSeedFinder {
 	private WorldXSeedFinder() {
 	}
 
-	public static OptionalLong findSeed(
+	public record SearchResult(long seed, List<WorldXSeedType> matchedTypes) {
+		public String formatLabel() {
+			return this.matchedTypes.stream()
+				.map(t -> t.displayName().getString())
+				.collect(Collectors.joining(" + "));
+		}
+	}
+
+	public static Optional<SearchResult> findSeed(
 		final RegistryAccess registries,
 		final NoiseBasedChunkGenerator chunkGenerator,
 		final List<WorldXSeedType> selectedTypes,
@@ -70,7 +80,7 @@ public final class WorldXSeedFinder {
 		final AtomicLong testedCounter
 	) {
 		if (selectedTypes.isEmpty()) {
-			return OptionalLong.empty();
+			return Optional.empty();
 		}
 
 		List<WorldXSeedType> requiredTypes;
@@ -95,7 +105,7 @@ public final class WorldXSeedFinder {
 			StructureSet set = structureSetRegistry.getValue(type.structureSetKey());
 			if (set == null) {
 				if (requiredTypes.contains(type)) {
-					return OptionalLong.empty();
+					return Optional.empty();
 				}
 				continue;
 			}
@@ -155,7 +165,7 @@ public final class WorldXSeedFinder {
 		}
 
 		Long result = foundSeed.get();
-		return result != null ? OptionalLong.of(result) : OptionalLong.empty();
+		return result != null ? Optional.of(new SearchResult(result, requiredTypes)) : Optional.empty();
 	}
 
 	private static boolean matchesAllRequirements(
@@ -322,7 +332,6 @@ public final class WorldXSeedFinder {
 		final LevelHeightAccessor heightAccessor,
 		final boolean checkCompanionForPortal
 	) {
-		// Pillager Outposts are suppressed if any Village placement chunk exists within 10 chunks.
 		if (type == WorldXSeedType.PILLAGER_OUTPOST) {
 			StructureSet villageSet = structureSets.get(WorldXSeedType.VILLAGE);
 			if (villageSet != null && villageSet.placement() instanceof RandomSpreadStructurePlacement villageSpread) {
@@ -340,6 +349,10 @@ public final class WorldXSeedFinder {
 		ResourceKey<Structure> key = findStructureKey(structureSet, selected);
 		return switch (type) {
 			case BURIED_TREASURE, DESERT_TEMPLE, VILLAGE, PILLAGER_OUTPOST, TRIAL_CHAMBER, ABANDONED_CAMP, JUNGLE_TEMPLE -> true;
+			case OCEAN_RUINS -> hasBuriedTreasureNear(
+				seed, new ChunkPos(cx, cz), TREASURE_MAP_SEARCH_RADIUS_CHUNKS,
+				structureSets.get(WorldXSeedType.BURIED_TREASURE), chunkGenerator, randomState, biomeResolver, heightAccessor
+			);
 			case SHIPWRECK -> isValidMcsrShipwreck(
 				seed, cx, cz, BuiltinStructures.SHIPWRECK_BEACHED.equals(key),
 				structureSets.get(WorldXSeedType.BURIED_TREASURE), chunkGenerator, randomState, biomeResolver, heightAccessor
@@ -451,11 +464,13 @@ public final class WorldXSeedFinder {
 		}
 
 		boolean isBuriedTreasure = BuiltinStructures.BURIED_TREASURE.equals(key);
-		boolean isOceanShipwreck = BuiltinStructures.SHIPWRECK.equals(key);
+		boolean isUnderwaterOceanFloor = BuiltinStructures.SHIPWRECK.equals(key)
+			|| BuiltinStructures.OCEAN_RUIN_COLD.equals(key)
+			|| BuiltinStructures.OCEAN_RUIN_WARM.equals(key);
 		int sampleX = isBuriedTreasure ? (cx << 4) + 9 : (cx << 4) + 8;
 		int sampleZ = isBuriedTreasure ? (cz << 4) + 9 : (cz << 4) + 8;
 
-		Heightmap.Types heightmap = (isBuriedTreasure || isOceanShipwreck)
+		Heightmap.Types heightmap = (isBuriedTreasure || isUnderwaterOceanFloor)
 			? Heightmap.Types.OCEAN_FLOOR_WG
 			: Heightmap.Types.WORLD_SURFACE_WG;
 
@@ -489,7 +504,6 @@ public final class WorldXSeedFinder {
 		int templateCount = isBeached ? 11 : 20;
 		int templateIdx = random.nextInt(templateCount);
 
-		// Reject all *_fronthalf* templates because they lack treasure_chest (and often map_chest).
 		boolean isFrontHalf = isBeached
 			? (templateIdx == 2 || templateIdx == 5 || templateIdx == 9)
 			: (templateIdx == 2 || templateIdx == 5 || templateIdx == 8 || templateIdx == 12 || templateIdx == 15 || templateIdx == 18);
@@ -500,7 +514,7 @@ public final class WorldXSeedFinder {
 		return hasBuriedTreasureNear(
 			seed,
 			new ChunkPos(cx, cz),
-			SHIPWRECK_TREASURE_SEARCH_RADIUS_CHUNKS,
+			TREASURE_MAP_SEARCH_RADIUS_CHUNKS,
 			buriedTreasureSet,
 			chunkGenerator,
 			randomState,
@@ -519,7 +533,7 @@ public final class WorldXSeedFinder {
 		final BiomeResolver biomeResolver,
 		final LevelHeightAccessor heightAccessor
 	) {
-		if (!(buriedTreasureSet.placement() instanceof RandomSpreadStructurePlacement spread)) {
+		if (buriedTreasureSet == null || !(buriedTreasureSet.placement() instanceof RandomSpreadStructurePlacement spread)) {
 			return false;
 		}
 
@@ -551,7 +565,6 @@ public final class WorldXSeedFinder {
 		}
 
 		if (BuiltinStructures.RUINED_PORTAL_STANDARD.equals(key) || BuiltinStructures.RUINED_PORTAL_MOUNTAIN.equals(key)) {
-			// Setup 0 (weight 0.5) is underground / in-mountain; setup 1 (weight 0.5) is ON_LAND_SURFACE.
 			WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
 			random.setLargeFeatureSeed(seed, cx, cz);
 			return random.nextFloat() >= 0.5F;
