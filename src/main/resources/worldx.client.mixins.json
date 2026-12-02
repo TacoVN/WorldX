@@ -9,8 +9,11 @@
 		"GuiGraphicsExtractorMixin",
 		"ItemStackRenderStateAccessor",
 		"JigsawStructureMixin",
+		"KeyboardHandlerMixin",
 		"LevelLoadingScreenMixin",
 		"LootTableMixin",
+		"MinecraftServerAccessor",
+		"MouseHandlerMixin",
 		"TitleScreenMixin"
 	],
 	"injectors": {

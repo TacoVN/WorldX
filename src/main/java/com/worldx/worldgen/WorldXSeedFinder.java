@@ -49,7 +49,8 @@ public final class WorldXSeedFinder {
 	private static final int TREASURE_MAP_SEARCH_RADIUS_CHUNKS = 12;
 	private static final int OUTPOST_VILLAGE_EXCLUSION_CHUNKS = 10;
 	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 10;
-	private static final int NETHER_COMPLEX_RADIUS_CHUNKS = 10;
+	private static final int NETHER_BASTION_RADIUS_CHUNKS = 9;
+	private static final int NETHER_BASTION_PREFILTER_MARGIN_CHUNKS = 3;
 	private static final int TRIAL_CHAMBER_SAMPLE_Y = -30;
 
 	private static final List<WorldXSeedType> RUINED_PORTAL_COMPANION_TYPES = List.of(
@@ -190,7 +191,7 @@ public final class WorldXSeedFinder {
 		final BiomeSource biomeSource,
 		final LevelHeightAccessor heightAccessor
 	) {
-		// Stage 1: pure-integer placement pre-filter around origin before allocating RandomState.
+		// Stage 1: pure-integer placement pre-filters around origin before allocating RandomState.
 		if (targetType != WorldXSeedType.BURIED_TREASURE) {
 			StructurePlacement placement = structureSets.get(targetType).placement();
 			if (placement instanceof RandomSpreadStructurePlacement spread) {
@@ -200,21 +201,28 @@ public final class WorldXSeedFinder {
 			}
 		}
 
-		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, Bastion-first RNG pre-filter, and Overworld structure check.
+		if (netherComplexSet != null && netherSpread != null
+			&& !scanBastionChunks(seed, netherComplexSet, netherSpread, 0, 0, NETHER_BASTION_RADIUS_CHUNKS + NETHER_BASTION_PREFILTER_MARGIN_CHUNKS, false, null)) {
+			return false;
+		}
+
+		// Stage 2: exact MC 26.3 RandomState, NoiseSpawnFinder origin, Pie-Chart Bastion check, and Overworld structure check.
 		RandomState randomState = RandomState.create(noiseRegistry, seed, generatorSettings);
 		ChunkPos spawnChunk = chunkGenerator.getOrigin(randomState);
 
 		List<ChunkPos> bastionCandidates = null;
 		if (netherComplexSet != null && netherSpread != null) {
-			bastionCandidates = findBastionRolledChunksNear(
+			bastionCandidates = new ArrayList<>(2);
+			if (!scanBastionChunks(
 				seed,
 				netherComplexSet,
 				netherSpread,
 				spawnChunk.x() >> 3,
 				spawnChunk.z() >> 3,
-				NETHER_COMPLEX_RADIUS_CHUNKS
-			);
-			if (bastionCandidates.isEmpty()) {
+				NETHER_BASTION_RADIUS_CHUNKS,
+				true,
+				bastionCandidates
+			)) {
 				return false;
 			}
 		}
@@ -243,18 +251,21 @@ public final class WorldXSeedFinder {
 		return true;
 	}
 
-	private static List<ChunkPos> findBastionRolledChunksNear(
+	private static boolean scanBastionChunks(
 		final long seed,
 		final StructureSet netherComplexSet,
 		final RandomSpreadStructurePlacement placement,
 		final int centerX,
 		final int centerZ,
-		final int radiusChunks
+		final int radiusChunks,
+		final boolean euclidean,
+		final @Nullable List<ChunkPos> out
 	) {
 		int minCx = centerX - radiusChunks;
 		int maxCx = centerX + radiusChunks;
 		int minCz = centerZ - radiusChunks;
 		int maxCz = centerZ + radiusChunks;
+		int radiusSq = radiusChunks * radiusChunks;
 		int spacing = placement.spacing();
 		int minGridX = Math.floorDiv(minCx, spacing);
 		int maxGridX = Math.floorDiv(maxCx, spacing);
@@ -267,15 +278,23 @@ public final class WorldXSeedFinder {
 			totalWeight += entry.weight();
 		}
 
-		List<ChunkPos> candidates = new ArrayList<>();
 		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
 		for (int gx = minGridX; gx <= maxGridX; gx++) {
 			for (int gz = minGridZ; gz <= maxGridZ; gz++) {
 				ChunkPos candidate = placement.getPotentialStructureChunk(seed, gx * spacing, gz * spacing);
 				int cx = candidate.x();
 				int cz = candidate.z();
-				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz
-					|| !placement.applyAdditionalChunkRestrictions(cx, cz, seed)) {
+				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) {
+					continue;
+				}
+				if (euclidean) {
+					int dx = cx - centerX;
+					int dz = cz - centerZ;
+					if (dx * dx + dz * dz > radiusSq) {
+						continue;
+					}
+				}
+				if (!placement.applyAdditionalChunkRestrictions(cx, cz, seed)) {
 					continue;
 				}
 
@@ -286,7 +305,10 @@ public final class WorldXSeedFinder {
 					choice -= entry.weight();
 					if (choice < 0) {
 						if (entry.structure().unwrapKey().filter(BuiltinStructures.BASTION_REMNANT::equals).isPresent()) {
-							candidates.add(candidate);
+							if (out == null) {
+								return true;
+							}
+							out.add(candidate);
 						}
 						break;
 					}
@@ -294,7 +316,7 @@ public final class WorldXSeedFinder {
 			}
 		}
 
-		return candidates;
+		return out != null && !out.isEmpty();
 	}
 
 	private static boolean hasValidBastionBiome(

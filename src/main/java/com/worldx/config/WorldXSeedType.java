@@ -7,15 +7,15 @@ import net.minecraft.world.level.levelgen.structure.StructureSet;
 
 public enum WorldXSeedType {
 	BURIED_TREASURE("buried_treasure", 4, BuiltinStructureSets.BURIED_TREASURES),
-	SHIPWRECK("shipwreck", 4, BuiltinStructureSets.SHIPWRECKS),
-	OCEAN_RUINS("ocean_ruins", 5, BuiltinStructureSets.OCEAN_RUINS),
-	VILLAGE("village", 6, BuiltinStructureSets.VILLAGES),
-	RUINED_PORTAL("ruined_portal", 5, BuiltinStructureSets.RUINED_PORTALS),
-	DESERT_TEMPLE("desert_temple", 6, BuiltinStructureSets.DESERT_PYRAMIDS),
-	PILLAGER_OUTPOST("pillager_outpost", 7, BuiltinStructureSets.PILLAGER_OUTPOSTS),
 	TRIAL_CHAMBER("trial_chamber", 5, BuiltinStructureSets.TRIAL_CHAMBERS),
 	ABANDONED_CAMP("abandoned_camp", 6, BuiltinStructureSets.ABANDONED_CAMP),
-	JUNGLE_TEMPLE("jungle_temple", 6, BuiltinStructureSets.JUNGLE_TEMPLES);
+	DESERT_TEMPLE("desert_temple", 6, BuiltinStructureSets.DESERT_PYRAMIDS),
+	JUNGLE_TEMPLE("jungle_temple", 6, BuiltinStructureSets.JUNGLE_TEMPLES),
+	PILLAGER_OUTPOST("pillager_outpost", 7, BuiltinStructureSets.PILLAGER_OUTPOSTS),
+	VILLAGE("village", 6, BuiltinStructureSets.VILLAGES),
+	RUINED_PORTAL("ruined_portal", 5, BuiltinStructureSets.RUINED_PORTALS),
+	OCEAN_RUINS("ocean_ruins", 5, BuiltinStructureSets.OCEAN_RUINS),
+	SHIPWRECK("shipwreck", 4, BuiltinStructureSets.SHIPWRECKS);
 
 	private final String id;
 	private final int searchRadiusChunks;

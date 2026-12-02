@@ -1,14 +1,16 @@
 {
 	"worldx.screen.title": "WorldX Settings",
 	"worldx.option.enable": "Kích hoạt",
+	"worldx.section.general": "General",
+	"worldx.option.world_reset": "World Reset",
 	"worldx.seed_type.buried_treasure": "Buried Treasure",
-	"worldx.seed_type.shipwreck": "Shipwreck",
-	"worldx.seed_type.ocean_ruins": "Ocean Ruins",
+	"worldx.seed_type.trial_chamber": "Trial Chambers",
+	"worldx.seed_type.abandoned_camp": "Abandoned Camp",
+	"worldx.seed_type.desert_temple": "Desert Temple",
+	"worldx.seed_type.jungle_temple": "Jungle Temple",
+	"worldx.seed_type.pillager_outpost": "Pillager Outpost",
 	"worldx.seed_type.village": "Village",
 	"worldx.seed_type.ruined_portal": "Ruined Portal",
-	"worldx.seed_type.desert_temple": "Desert Temple",
-	"worldx.seed_type.pillager_outpost": "Pillager Outpost",
-	"worldx.seed_type.trial_chamber": "Trial Chamber",
-	"worldx.seed_type.abandoned_camp": "Abandoned Camp",
-	"worldx.seed_type.jungle_temple": "Jungle Temple"
+	"worldx.seed_type.ocean_ruins": "Ocean Ruins",
+	"worldx.seed_type.shipwreck": "Shipwreck"
 }

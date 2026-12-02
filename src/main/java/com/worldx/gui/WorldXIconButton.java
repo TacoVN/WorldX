@@ -10,12 +10,13 @@ import net.minecraft.resources.Identifier;
 
 /**
  * 20x20 button placed to the right of Singleplayer on TitleScreen.
- * Renders Minecraft's built-in 3D GUI Grass Block model directly (without tooltips)
- * and shifts right automatically if another mod occupies that slot.
+ * Renders Minecraft's built-in 3D GUI Grass Block model centered and scaled cleanly
+ * inside the button frame (without tooltips), shifting right if another mod occupies that slot.
  */
 public final class WorldXIconButton extends Button {
 	private static final int BUTTON_SIZE = 20;
 	private static final int GAP = 4;
+	private static final float ICON_SCALE = 0.8125F;
 	private static final Identifier GRASS_BLOCK_MODEL = Identifier.withDefaultNamespace("grass_block");
 
 	private final TitleScreen screen;
@@ -62,6 +63,11 @@ public final class WorldXIconButton extends Button {
 	protected void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
 		this.repositionBesideSingleplayer();
 		this.extractDefaultSprite(graphics);
-		((WorldXItemModelDrawer) graphics).worldx$drawItemModel(GRASS_BLOCK_MODEL, this.getX() + 2, this.getY() + 2);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(this.getX() + 10.0F, this.getY() + 10.0F);
+		graphics.pose().scale(ICON_SCALE, ICON_SCALE);
+		graphics.pose().translate(-8.0F, -8.0F);
+		((WorldXItemModelDrawer) graphics).worldx$drawItemModel(GRASS_BLOCK_MODEL, 0, 0);
+		graphics.pose().popMatrix();
 	}
 }
