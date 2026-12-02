@@ -44,10 +44,6 @@ public final class WorldXResetController {
 	private WorldXResetController() {
 	}
 
-	public static boolean isResetting() {
-		return RESETTING.get();
-	}
-
 	public static boolean handleKeyPress(final @Nullable Minecraft minecraft, final InputConstants.Key pressedKey) {
 		if (minecraft == null
 			|| minecraft.level == null

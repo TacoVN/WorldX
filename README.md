@@ -16,7 +16,7 @@ Client-side Fabric mod for **Minecraft 26.3** (Java 25, Fabric Loader `>=0.19.5`
     - **Jungle Temple** (`JT`, `<= 6` chunks, min. 3 iron ingots)
     - **Pillager Outpost** (`PO`, `<= 7` chunks, footprint biome + Village exclusion check + guaranteed Iron Golem cage & watchtower chest)
     - **Village** (`V`, `<= 6` chunks, natural Iron Golem RNG)
-    - **Ruined Portal** (`RP`, `<= 5` chunks, surface guaranteed + nearby iron-bearing structure within 10 chunks)
+    - **Ruined Portal** (`RP`, `<= 5` chunks, surface guaranteed + `Flint & Steel`/`Fire Charge` & `3+` iron chest + nearby iron-bearing structure within 10 chunks)
     - **Ocean Ruins** (`OR`, `<= 5` chunks, guaranteed Treasure Map to nearby iron or 3+ iron)
     - **Shipwreck** (`S`, `<= 4` chunks, ensures treasure/map chest + nearby Buried Treasure)
   - Verifies an MCSR-style Nether route: a valid **Bastion Remnant** within `<= 9` Nether chunks radial (`144` blocks of spawn÷8, visible in Pie Chart, excluding `Basalt Deltas`) **and** a **Nether Fortress** within `<= 16` chunks of that Bastion.

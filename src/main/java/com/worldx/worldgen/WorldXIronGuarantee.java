@@ -35,7 +35,7 @@ public final class WorldXIronGuarantee {
 	private static final Identifier TRIAL_CHAMBER_BARREL_LOOT = Identifier.withDefaultNamespace("chests/trial_chambers/intersection_barrel");
 
 	private static final int SPAWN_RADIUS_BLOCKS_SQ = 260 * 260;
-	private static final int MAX_REROLL_ATTEMPTS = 48;
+	private static final int MAX_REROLL_ATTEMPTS = 64;
 	private static final long GOLDEN_RATIO_STEP = 0x9E3779B97F4A7C15L;
 	private static final ThreadLocal<Boolean> REROLLING = ThreadLocal.withInitial(() -> Boolean.FALSE);
 	private static final ThreadLocal<Boolean> DRY_RUN_SAMPLING = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -177,6 +177,9 @@ public final class WorldXIronGuarantee {
 		if (sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) {
 			return hasBucket(items) || ironUnits >= 27;
 		}
+		if (sequence.equals(RUINED_PORTAL_LOOT)) {
+			return ironUnits >= 27 && hasIgnitionItem(items);
+		}
 		return ironUnits >= 27;
 	}
 
@@ -187,7 +190,7 @@ public final class WorldXIronGuarantee {
 		} else if ((sequence.equals(ABANDONED_CAMP_COMMON_LOOT) || sequence.equals(TRIAL_CHAMBER_BARREL_LOOT)) && hasBucket(items)) {
 			score += 27;
 		} else if (sequence.equals(RUINED_PORTAL_LOOT) && hasIgnitionItem(items)) {
-			score += 9;
+			score += 27;
 		}
 		return score;
 	}
