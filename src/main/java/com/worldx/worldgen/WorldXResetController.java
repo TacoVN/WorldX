@@ -3,6 +3,7 @@ package com.worldx.worldgen;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
 import com.worldx.config.WorldXConfig;
+import com.worldx.config.WorldXSeedType;
 import com.worldx.mixin.MinecraftServerAccessor;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -18,6 +19,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.FileUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -31,15 +33,19 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * Handles the optional World Reset hotkey while playing Singleplayer: deletes the active world folder
- * cleanly after shutting down the integrated server and regenerates the same world slot with a new
- * random seed (honoring active WorldX filter weights or pure Vanilla RNG when filters/WorldX are off).
+ * Handles the optional World Reset hotkey while playing Singleplayer: permanently deletes
+ * the active world folder after shutting down the integrated server and regenerates a fresh
+ * random seed world (honoring active WorldX filter weights or pure Vanilla RNG when disabled).
  */
 public final class WorldXResetController {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final AtomicBoolean RESETTING = new AtomicBoolean(false);
 
 	private WorldXResetController() {
+	}
+
+	public static boolean isResetting() {
+		return RESETTING.get();
 	}
 
 	public static boolean handleKeyPress(final @Nullable Minecraft minecraft, final InputConstants.Key pressedKey) {
@@ -79,7 +85,7 @@ public final class WorldXResetController {
 				return;
 			}
 
-			String levelId = ((MinecraftServerAccessor) server).worldx$getStorageSource().getLevelId();
+			String oldLevelId = ((MinecraftServerAccessor) server).worldx$getStorageSource().getLevelId();
 			LevelSettings oldSettings = server.getWorldData().getLevelSettings().copy();
 			WorldGenSettings oldGenSettings = server.getWorldGenSettings();
 			WorldOptions oldOptions = oldGenSettings.options();
@@ -94,17 +100,17 @@ public final class WorldXResetController {
 			minecraft.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
 			minecraft.disconnectWithSavingScreen();
 
-			try (LevelStorageSource.LevelStorageAccess oldAccess = minecraft.getLevelSource().validateAndCreateAccess(levelId)) {
+			try (LevelStorageSource.LevelStorageAccess oldAccess = minecraft.getLevelSource().validateAndCreateAccess(oldLevelId)) {
 				oldAccess.deleteLevel();
 			} catch (Exception e) {
-				LOGGER.warn("Failed to delete world {} before reset", levelId, e);
+				LOGGER.warn("Failed to delete world {} before reset", oldLevelId, e);
 				minecraft.gui.setScreen(new TitleScreen());
 				return;
 			}
 			WorldXConfig.untrackWorldXSeed(oldSeed);
 
 			long newSeed;
-			@Nullable String newFilterLabel = null;
+			@Nullable String newAutoWorldName = null;
 			if (useWorldX) {
 				minecraft.setScreenAndShow(new GenericMessageScreen(Component.translatable("createWorld.preparing")));
 				CompletableFuture<Optional<WorldXSeedFinder.SearchResult>> searchFuture = CompletableFuture.supplyAsync(
@@ -117,19 +123,27 @@ public final class WorldXResetController {
 				if (found.isPresent()) {
 					WorldXSeedFinder.SearchResult result = found.get();
 					newSeed = result.seed();
-					newFilterLabel = result.formatLabel();
-					WorldXConfig.recordWorldXSeed(newSeed, newFilterLabel);
-					WorldXConfig.setPendingLoadingInfo(newSeed, newFilterLabel);
+					newAutoWorldName = result.formatWorldName();
+					String filterLabel = result.formatLabel();
+					WorldXConfig.recordWorldXSeed(newSeed, filterLabel);
+					WorldXConfig.setPendingLoadingInfo(newSeed, filterLabel);
 				} else {
 					newSeed = WorldOptions.randomSeed();
 					WorldXConfig.clearPendingLoadingInfo();
+					if (oldFilterLabel != null) {
+						WorldXConfig.save();
+					}
 				}
 			} else {
 				newSeed = WorldOptions.randomSeed();
 				WorldXConfig.clearPendingLoadingInfo();
+				if (oldFilterLabel != null) {
+					WorldXConfig.save();
+				}
 			}
 
-			String newLevelName = resolveResetLevelName(oldSettings.levelName(), oldSeed, oldFilterLabel, newSeed, newFilterLabel);
+			String newLevelName = resolveResetLevelName(oldSettings.levelName(), oldSeed, oldFilterLabel, newAutoWorldName);
+			String newLevelId = resolveResetLevelId(minecraft, newLevelName, oldLevelId);
 			LevelSettings newSettings = new LevelSettings(
 				newLevelName,
 				oldSettings.gameType(),
@@ -140,7 +154,7 @@ public final class WorldXResetController {
 			WorldOptions newOptions = new WorldOptions(newSeed, oldOptions.generateStructures(), oldOptions.generateBonusChest());
 
 			minecraft.createWorldOpenFlows().createFreshLevel(
-				levelId,
+				newLevelId,
 				newSettings,
 				newOptions,
 				provider -> presetKey
@@ -158,19 +172,42 @@ public final class WorldXResetController {
 		final String currentName,
 		final long oldSeed,
 		final @Nullable String oldFilterLabel,
-		final long newSeed,
-		final @Nullable String newFilterLabel
+		final @Nullable String newAutoWorldName
 	) {
 		String trimmed = currentName.trim();
 		String defaultName = Component.translatable("selectWorld.newWorld").getString();
-		boolean wasOldWorldXAuto = oldFilterLabel != null && trimmed.equals(oldFilterLabel + ": " + oldSeed);
+		boolean wasOldWorldXAuto = isWorldXAutoName(trimmed, oldSeed, oldFilterLabel);
 		boolean wasDefaultName = trimmed.isEmpty() || trimmed.equals(defaultName) || trimmed.equalsIgnoreCase("New World");
-		if (newFilterLabel != null && (wasOldWorldXAuto || wasDefaultName)) {
-			return newFilterLabel + ": " + newSeed;
+		if (newAutoWorldName != null && (wasOldWorldXAuto || wasDefaultName)) {
+			return newAutoWorldName;
 		}
 		if (wasOldWorldXAuto) {
 			return defaultName;
 		}
 		return currentName;
+	}
+
+	private static boolean isWorldXAutoName(final String trimmedName, final long oldSeed, final @Nullable String oldFilterLabel) {
+		String seedSuffix = ": " + oldSeed;
+		if (!trimmedName.endsWith(seedSuffix)) {
+			return false;
+		}
+		if (oldFilterLabel != null && trimmedName.equals(oldFilterLabel + seedSuffix)) {
+			return true;
+		}
+		for (WorldXSeedType type : WorldXSeedType.values()) {
+			if (trimmedName.equals(type.shortCode() + seedSuffix)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static String resolveResetLevelId(final Minecraft minecraft, final String levelName, final String fallbackId) {
+		try {
+			return FileUtil.findAvailableName(minecraft.getLevelSource().getBaseDir(), levelName, "");
+		} catch (Exception ignored) {
+			return fallbackId;
+		}
 	}
 }

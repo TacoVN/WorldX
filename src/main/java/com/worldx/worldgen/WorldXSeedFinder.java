@@ -45,12 +45,13 @@ import org.jspecify.annotations.Nullable;
  * and MCSR structure quality rules.
  */
 public final class WorldXSeedFinder {
-	private static final int MAX_ATTEMPTS_SINGLE = 200_000;
+	private static final int MAX_ATTEMPTS_SINGLE = 400_000;
 	private static final int TREASURE_MAP_SEARCH_RADIUS_CHUNKS = 12;
 	private static final int OUTPOST_VILLAGE_EXCLUSION_CHUNKS = 10;
 	private static final int RUINED_PORTAL_COMPANION_RADIUS_CHUNKS = 10;
 	private static final int NETHER_BASTION_RADIUS_CHUNKS = 9;
 	private static final int NETHER_BASTION_PREFILTER_MARGIN_CHUNKS = 3;
+	private static final int NETHER_FORTRESS_FROM_BASTION_RADIUS_CHUNKS = 16;
 	private static final int TRIAL_CHAMBER_SAMPLE_Y = -30;
 
 	private static final List<WorldXSeedType> RUINED_PORTAL_COMPANION_TYPES = List.of(
@@ -70,6 +71,10 @@ public final class WorldXSeedFinder {
 	public record SearchResult(long seed, WorldXSeedType matchedType) {
 		public String formatLabel() {
 			return this.matchedType.displayName().getString();
+		}
+
+		public String formatWorldName() {
+			return this.matchedType.shortCode() + ": " + this.seed;
 		}
 	}
 
@@ -243,9 +248,18 @@ public final class WorldXSeedFinder {
 			return false;
 		}
 
-		// Stage 3: verify at least one Bastion candidate near Nether entry is in a valid Bastion biome (not Basalt Deltas).
-		if (bastionCandidates != null && netherGenerator != null && bastionStructure != null) {
-			return hasValidBastionBiome(seed, bastionCandidates, bastionStructure, netherGenerator, noiseRegistry);
+		// Stage 3: verify a Bastion near Nether entry has valid biome (not Basalt Deltas) AND a Fortress within 16 chunks.
+		if (bastionCandidates != null && netherComplexSet != null && netherSpread != null
+			&& netherGenerator != null && bastionStructure != null) {
+			return hasValidBastionAndFortress(
+				seed,
+				bastionCandidates,
+				netherComplexSet,
+				netherSpread,
+				bastionStructure,
+				netherGenerator,
+				noiseRegistry
+			);
 		}
 
 		return true;
@@ -273,10 +287,7 @@ public final class WorldXSeedFinder {
 		int maxGridZ = Math.floorDiv(maxCz, spacing);
 
 		List<StructureSet.StructureSelectionEntry> entries = netherComplexSet.structures();
-		int totalWeight = 0;
-		for (StructureSet.StructureSelectionEntry entry : entries) {
-			totalWeight += entry.weight();
-		}
+		int totalWeight = sumStructureWeights(entries);
 
 		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
 		for (int gx = minGridX; gx <= maxGridX; gx++) {
@@ -287,31 +298,19 @@ public final class WorldXSeedFinder {
 				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) {
 					continue;
 				}
-				if (euclidean) {
-					int dx = cx - centerX;
-					int dz = cz - centerZ;
-					if (dx * dx + dz * dz > radiusSq) {
-						continue;
-					}
+				if (euclidean && !isWithinRadiusSq(cx, cz, centerX, centerZ, radiusSq)) {
+					continue;
 				}
 				if (!placement.applyAdditionalChunkRestrictions(cx, cz, seed)) {
 					continue;
 				}
 
-				// Match ChunkGenerator.createStructures first weighted roll: require BASTION_REMNANT first (MCSR route).
-				random.setLargeFeatureSeed(seed, cx, cz);
-				int choice = random.nextInt(totalWeight);
-				for (StructureSet.StructureSelectionEntry entry : entries) {
-					choice -= entry.weight();
-					if (choice < 0) {
-						if (entry.structure().unwrapKey().filter(BuiltinStructures.BASTION_REMNANT::equals).isPresent()) {
-							if (out == null) {
-								return true;
-							}
-							out.add(candidate);
-						}
-						break;
+				ResourceKey<Structure> picked = pickFirstNetherStructure(random, seed, cx, cz, entries, totalWeight);
+				if (BuiltinStructures.BASTION_REMNANT.equals(picked)) {
+					if (out == null) {
+						return true;
 					}
+					out.add(candidate);
 				}
 			}
 		}
@@ -319,27 +318,135 @@ public final class WorldXSeedFinder {
 		return out != null && !out.isEmpty();
 	}
 
-	private static boolean hasValidBastionBiome(
+	private static boolean hasValidBastionAndFortress(
 		final long seed,
-		final List<ChunkPos> candidates,
+		final List<ChunkPos> bastionCandidates,
+		final StructureSet netherComplexSet,
+		final RandomSpreadStructurePlacement netherSpread,
 		final Structure bastionStructure,
 		final NoiseBasedChunkGenerator netherGenerator,
 		final HolderGetter<NormalNoise> noiseRegistry
 	) {
 		RandomState netherRandomState = RandomState.create(noiseRegistry, seed, netherGenerator.generatorSettings().value());
 		BiomeResolver netherBiomeResolver = netherGenerator.getBiomeSource().createCachingResolver(netherRandomState);
-		int sampleY = QuartPos.fromBlock(33);
-		for (ChunkPos chunk : candidates) {
-			Holder<Biome> biome = netherBiomeResolver.getNoiseBiome(
-				QuartPos.fromBlock((chunk.x() << 4) + 8),
-				sampleY,
-				QuartPos.fromBlock((chunk.z() << 4) + 8)
-			);
-			if (bastionStructure.biomes().contains(biome)) {
+		for (ChunkPos bastionChunk : bastionCandidates) {
+			if (!isValidBastionBiome(bastionChunk, bastionStructure, netherBiomeResolver)) {
+				continue;
+			}
+			if (hasValidFortressNearBastion(
+				seed,
+				netherComplexSet,
+				netherSpread,
+				bastionChunk,
+				NETHER_FORTRESS_FROM_BASTION_RADIUS_CHUNKS,
+				bastionStructure,
+				netherBiomeResolver
+			)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static boolean hasValidFortressNearBastion(
+		final long seed,
+		final StructureSet netherComplexSet,
+		final RandomSpreadStructurePlacement placement,
+		final ChunkPos bastionChunk,
+		final int radiusChunks,
+		final Structure bastionStructure,
+		final BiomeResolver netherBiomeResolver
+	) {
+		int centerX = bastionChunk.x();
+		int centerZ = bastionChunk.z();
+		int minCx = centerX - radiusChunks;
+		int maxCx = centerX + radiusChunks;
+		int minCz = centerZ - radiusChunks;
+		int maxCz = centerZ + radiusChunks;
+		int radiusSq = radiusChunks * radiusChunks;
+		int spacing = placement.spacing();
+		int minGridX = Math.floorDiv(minCx, spacing);
+		int maxGridX = Math.floorDiv(maxCx, spacing);
+		int minGridZ = Math.floorDiv(minCz, spacing);
+		int maxGridZ = Math.floorDiv(maxCz, spacing);
+
+		List<StructureSet.StructureSelectionEntry> entries = netherComplexSet.structures();
+		int totalWeight = sumStructureWeights(entries);
+
+		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+		for (int gx = minGridX; gx <= maxGridX; gx++) {
+			for (int gz = minGridZ; gz <= maxGridZ; gz++) {
+				ChunkPos candidate = placement.getPotentialStructureChunk(seed, gx * spacing, gz * spacing);
+				int cx = candidate.x();
+				int cz = candidate.z();
+				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) {
+					continue;
+				}
+				if ((cx == centerX && cz == centerZ) || !isWithinRadiusSq(cx, cz, centerX, centerZ, radiusSq)) {
+					continue;
+				}
+				if (!placement.applyAdditionalChunkRestrictions(cx, cz, seed)) {
+					continue;
+				}
+
+				ResourceKey<Structure> picked = pickFirstNetherStructure(random, seed, cx, cz, entries, totalWeight);
+				if (BuiltinStructures.FORTRESS.equals(picked)) {
+					return true;
+				}
+				// In Basalt Deltas, a BASTION_REMNANT pick falls back to FORTRESS in Vanilla ChunkGenerator.
+				if (BuiltinStructures.BASTION_REMNANT.equals(picked)
+					&& !isValidBastionBiome(candidate, bastionStructure, netherBiomeResolver)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean isValidBastionBiome(
+		final ChunkPos chunk,
+		final Structure bastionStructure,
+		final BiomeResolver netherBiomeResolver
+	) {
+		Holder<Biome> biome = netherBiomeResolver.getNoiseBiome(
+			QuartPos.fromBlock((chunk.x() << 4) + 8),
+			QuartPos.fromBlock(33),
+			QuartPos.fromBlock((chunk.z() << 4) + 8)
+		);
+		return bastionStructure.biomes().contains(biome);
+	}
+
+	private static boolean isWithinRadiusSq(final int cx, final int cz, final int centerX, final int centerZ, final int radiusSq) {
+		int dx = cx - centerX;
+		int dz = cz - centerZ;
+		return dx * dx + dz * dz <= radiusSq;
+	}
+
+	private static int sumStructureWeights(final List<StructureSet.StructureSelectionEntry> entries) {
+		int totalWeight = 0;
+		for (StructureSet.StructureSelectionEntry entry : entries) {
+			totalWeight += entry.weight();
+		}
+		return totalWeight;
+	}
+
+	private static @Nullable ResourceKey<Structure> pickFirstNetherStructure(
+		final WorldgenRandom random,
+		final long seed,
+		final int cx,
+		final int cz,
+		final List<StructureSet.StructureSelectionEntry> entries,
+		final int totalWeight
+	) {
+		random.setLargeFeatureSeed(seed, cx, cz);
+		int choice = random.nextInt(totalWeight);
+		for (StructureSet.StructureSelectionEntry entry : entries) {
+			choice -= entry.weight();
+			if (choice < 0) {
+				return entry.structure().unwrapKey().orElse(null);
+			}
+		}
+		return null;
 	}
 
 	private static @Nullable Structure findStructureByKey(final StructureSet set, final ResourceKey<Structure> targetKey) {

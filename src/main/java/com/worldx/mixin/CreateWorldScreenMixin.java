@@ -61,7 +61,7 @@ public abstract class CreateWorldScreenMixin extends Screen {
 			String defaultName = Component.translatable("selectWorld.newWorld").getString();
 			String currentName = this.uiState.getName().trim();
 			if (currentName.isEmpty() || currentName.equals(defaultName) || currentName.equalsIgnoreCase("New World")) {
-				this.uiState.setName(filterLabel + ": " + result.seed());
+				this.uiState.setName(result.formatWorldName());
 			}
 
 			WorldXConfig.recordWorldXSeed(result.seed(), filterLabel);

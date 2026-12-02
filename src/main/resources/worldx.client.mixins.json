@@ -14,7 +14,8 @@
 		"LootTableMixin",
 		"MinecraftServerAccessor",
 		"MouseHandlerMixin",
-		"TitleScreenMixin"
+		"TitleScreenMixin",
+		"WorldOpenFlowsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
