@@ -65,7 +65,7 @@ public abstract class CreateWorldScreenMixin extends Screen {
 			}
 
 			WorldXConfig.recordWorldXSeed(result.seed(), filterLabel);
-			WorldXConfig.setPendingLoadingInfo(result.seed(), filterLabel);
+			WorldXConfig.setPendingFilterLabel(filterLabel);
 			this.uiState.setSeed(Long.toString(result.seed()));
 		}
 	}

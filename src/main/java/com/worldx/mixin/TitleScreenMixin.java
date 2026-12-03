@@ -25,7 +25,7 @@ public abstract class TitleScreenMixin extends Screen {
 
 	@Inject(method = "init", at = @At("TAIL"))
 	private void worldx$addPresetButton(final CallbackInfo ci) {
-		WorldXConfig.clearPendingLoadingInfo();
+		WorldXConfig.clearPendingFilterLabel();
 
 		Button singleplayerButton = null;
 		for (GuiEventListener child : this.children()) {

@@ -3,6 +3,7 @@
 	"worldx.option.enable": "Kích hoạt",
 	"worldx.section.general": "General",
 	"worldx.option.world_reset": "World Reset",
+	"worldx.section.filtered_seeds": "Filtered Seeds",
 	"worldx.seed_type.buried_treasure": "Buried Treasure",
 	"worldx.seed_type.trial_chamber": "Trial Chambers",
 	"worldx.seed_type.abandoned_camp": "Abandoned Camp",

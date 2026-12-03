@@ -122,17 +122,17 @@ public final class WorldXResetController {
 					newAutoWorldName = result.formatWorldName();
 					String filterLabel = result.formatLabel();
 					WorldXConfig.recordWorldXSeed(newSeed, filterLabel);
-					WorldXConfig.setPendingLoadingInfo(newSeed, filterLabel);
+					WorldXConfig.setPendingFilterLabel(filterLabel);
 				} else {
 					newSeed = WorldOptions.randomSeed();
-					WorldXConfig.clearPendingLoadingInfo();
+					WorldXConfig.clearPendingFilterLabel();
 					if (oldFilterLabel != null) {
 						WorldXConfig.save();
 					}
 				}
 			} else {
 				newSeed = WorldOptions.randomSeed();
-				WorldXConfig.clearPendingLoadingInfo();
+				WorldXConfig.clearPendingFilterLabel();
 				if (oldFilterLabel != null) {
 					WorldXConfig.save();
 				}

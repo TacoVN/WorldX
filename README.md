@@ -8,7 +8,7 @@ Client-side Fabric mod for **Minecraft 26.3** (Java 25, Fabric Loader `>=0.19.5`
 - **WorldX Settings Interface**:
   - Top full-width `Enable: OFF/ON` toggle (defaults to `OFF` on fresh install, preserving all filter toggles independently).
   - **General** section with configurable **World Reset** hotkey (`Not Bound` by default; permanently deletes the active Singleplayer world and generates a fresh random seed honoring your active WorldX filters or Vanilla RNG when disabled).
-  - Scrollable sections for 10 balanced MCSR-friendly Overworld archetypes (`100% / N` equal split when multiple filters are enabled; all default to `OFF`):
+  - **Filtered Seeds**: Balanced 2-column grid for 10 MCSR-friendly Overworld archetypes (`100% / N` equal split when multiple filters are enabled; all default to `OFF`):
     - **Buried Treasure** (`BT`, `<= 4` chunks, min. 4 iron ingots)
     - **Trial Chambers** (`TC`, `<= 5` chunks, underground biome check + min. 3 iron ingots / bucket)
     - **Abandoned Camp** (`AC`, `<= 6` chunks, chest-bearing campsite guaranteed to yield a Bucket or 3+ iron ingots)
@@ -20,7 +20,7 @@ Client-side Fabric mod for **Minecraft 26.3** (Java 25, Fabric Loader `>=0.19.5`
     - **Ocean Ruins** (`OR`, `<= 5` chunks, guaranteed Treasure Map to nearby iron or 3+ iron)
     - **Shipwreck** (`S`, `<= 4` chunks, ensures treasure/map chest + nearby Buried Treasure)
   - Verifies an MCSR-style Nether route: a valid **Bastion Remnant** within `<= 9` Nether chunks radial (`144` blocks of spawn÷8, visible in Pie Chart, excluding `Basalt Deltas`) **and** a **Nether Fortress** within `<= 16` chunks of that Bastion.
-- **Short-Code Auto-Named Worlds & Loading Screen Overlay**: Default world names become `<Code>: <Seed>` (e.g. `S: -2394839432894`), while the terrain loading screen shows the full filter name at the top and the seed number centered above the progress bar.
+- **Short-Code Auto-Named Worlds & Minimal Loading Screen**: Default world names become `<Code>: <Seed>` (e.g. `S: -2394839432894`), while the WorldX terrain loading screen displays the active filter name centered on screen with the chunk loading animation anchored in the bottom-left corner.
 
 ## Building
 

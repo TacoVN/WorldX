@@ -33,7 +33,7 @@ public final class WorldXConfig {
 	private static final Set<String> GUARANTEED_STRUCTURE_LOOT_KEYS = new HashSet<>();
 	private static boolean enabledGlobal = false;
 	private static InputConstants.Key worldResetKey = InputConstants.UNKNOWN;
-	private static volatile @Nullable LoadingInfo pendingLoadingInfo;
+	private static volatile @Nullable String pendingFilterLabel;
 
 	private WorldXConfig() {
 	}
@@ -179,16 +179,16 @@ public final class WorldXConfig {
 		GUARANTEED_STRUCTURE_LOOT_KEYS.add(seed + ":" + sequencePath);
 	}
 
-	public static void setPendingLoadingInfo(final long seed, final String filterLabel) {
-		pendingLoadingInfo = new LoadingInfo(seed, filterLabel);
+	public static void setPendingFilterLabel(final String filterLabel) {
+		pendingFilterLabel = filterLabel;
 	}
 
-	public static @Nullable LoadingInfo getPendingLoadingInfo() {
-		return pendingLoadingInfo;
+	public static @Nullable String getPendingFilterLabel() {
+		return pendingFilterLabel;
 	}
 
-	public static void clearPendingLoadingInfo() {
-		pendingLoadingInfo = null;
+	public static void clearPendingFilterLabel() {
+		pendingFilterLabel = null;
 	}
 
 	private static void trimTrackedSeeds() {
@@ -196,9 +196,6 @@ public final class WorldXConfig {
 			Long oldest = TRACKED_WORLD_LABELS.keySet().iterator().next();
 			TRACKED_WORLD_LABELS.remove(oldest);
 		}
-	}
-
-	public record LoadingInfo(long seed, String filterLabel) {
 	}
 
 	private static final class Data {
